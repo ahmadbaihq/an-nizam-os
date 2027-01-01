@@ -89,8 +89,30 @@ select {
 .brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 8px;
   padding: 0 10px 10px;
+}
+
+.brand-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: block;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.mobile-topbar .brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
 
 .brand-name {

@@ -1,6 +1,7 @@
 import './assets/fonts/fonts.css';
 import './assets/tokens.css';
 import './assets/app.css';
+import logoUrl from './assets/logo.png';
 import { initializeDatabase, isTauriRuntime } from './core/database.js';
 import { parseIsoDate } from './core/calendar-utils.js';
 import { clear, el } from './core/dom.js';
@@ -188,6 +189,7 @@ function buildShell() {
     'aside',
     { className: 'sidebar' },
     el('div', { className: 'brand' },
+      el('img', { className: 'brand-logo', src: logoUrl, alt: '', width: '26', height: '26' }),
       el('span', { className: 'brand-name', text: 'An-Nizam' })
     ),
     navGroupsWrap,
@@ -198,7 +200,10 @@ function buildShell() {
   const mobileTopbar = el(
     'header',
     { className: 'mobile-topbar' },
-    el('span', { className: 'brand-name', text: 'An-Nizam' }),
+    el('div', { className: 'brand-inline' },
+      el('img', { className: 'brand-logo', src: logoUrl, alt: '', width: '24', height: '24' }),
+      el('span', { className: 'brand-name', text: 'An-Nizam' })
+    ),
     el('span', { className: 'mobile-date-label', text: formatShortToday() })
   );
 
