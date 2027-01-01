@@ -11,10 +11,13 @@
 - [x] `npm test` (tes migrasi SQLite otomatis) lolos (4/4 pass).
 - [x] `npm run build` (build frontend Vite) lolos (`dist/` terbangun bersih).
 
-## Menunggu setup Rust / MSVC / Android SDK (+ ruang disk C:)
-- [ ] Tauri desktop development app terbuka di Windows (`npm run tauri -- dev`).
-- [ ] File SQLite dibuat di direktori app-config OS, bukan di folder proyek/public.
-- [ ] Verifikasi runtime `PRAGMA foreign_keys = ON`, `WAL`, dan capability `sql:default` di `tauri-plugin-sql`.
-- [ ] Data tetap ada setelah aplikasi ditutup dan dibuka ulang.
-- [ ] Aplikasi berjalan penuh saat Wi-Fi/data seluler dimatikan.
+## Terverifikasi runtime Windows (`npm run tauri -- dev`)
+- [x] Tauri desktop development app terbuka di Windows (`npm run tauri -- dev`, `target\debug\an-nizam-os.exe`).
+- [x] File SQLite dibuat di direktori app-config OS (`%APPDATA%\id.annur.annizamos\an-nizam-os.db`), bukan di folder proyek/public.
+- [x] Bug capability ditemukan dan diperbaiki: `sql:allow-execute` ditambahkan ke `src-tauri/capabilities/default.json` (karena `sql:default` di `tauri-plugin-sql 2.7.0` hanya memberi `allow-close`, `allow-load`, `allow-select`).
+- [x] Isi database live terverifikasi: `journal_mode = wal`, 7 tabel (`app_meta`, `daily_notes`, `domains`, `inbox_items`, `schema_migrations`, `task_logs`, `tasks`), `schema_migrations = [(1, 'initial_schema')]`, dan 6 domain aktif.
+- [ ] Data tetap ada setelah aplikasi ditutup dan dibuka ulang (uji manual oleh pengguna).
+- [ ] Aplikasi berjalan penuh saat Wi-Fi/data seluler dimatikan (uji manual oleh pengguna).
+
+## Menunggu setup Android SDK/NDK
 - [ ] Android APK berhasil dibuild dan dipasang di perangkat Samsung target.

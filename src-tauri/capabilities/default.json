@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default application permissions for An-Nizam OS",
   "windows": ["main"],
-  "permissions": ["core:default", "sql:default"]
+  "permissions": ["core:default", "sql:default", "sql:allow-execute"]
 }
