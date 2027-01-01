@@ -5,27 +5,19 @@ import { applyTheme, getInitialTheme, toggleTheme } from './core/theme.js';
 import { renderDomainsView } from './modules/domains-view.js';
 import { renderInboxView } from './modules/inbox-view.js';
 import { renderOverview } from './modules/overview.js';
+import { renderProjectsView } from './modules/projects-view.js';
+import { renderTasksView } from './modules/tasks-view.js';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Ringkasan' },
   { id: 'inbox', label: 'Inbox' },
-  { id: 'domains', label: 'Domain' },
-  { id: 'tasks', label: 'Tugas', tag: 'M1.3' },
-  { id: 'projects', label: 'Proyek', tag: 'M1.3' },
-  { id: 'activities', label: 'Kegiatan', tag: 'M1.4' }
+  { id: 'tasks', label: 'Tugas' },
+  { id: 'projects', label: 'Proyek' },
+  { id: 'activities', label: 'Kegiatan', tag: 'M1.4' },
+  { id: 'domains', label: 'Domain' }
 ];
 
 const UPCOMING_INFO = {
-  tasks: {
-    eyebrow: 'TAHAP M1.3',
-    title: 'Tugas',
-    description: 'Modul Tugas (prioritas, deadline, estimasi, langkah berikutnya, hambatan, dan relasi ke proyek) akan dibangun di tahap M1.3. Item yang kamu ubah dari Inbox sudah tersimpan di tabel `tasks`.'
-  },
-  projects: {
-    eyebrow: 'TAHAP M1.3',
-    title: 'Proyek',
-    description: 'Modul Proyek (kumpulan tugas dengan tujuan bersama dan progres otomatis) akan dibangun di tahap M1.3. Tabel `projects` sudah siap di skema v2.'
-  },
   activities: {
     eyebrow: 'TAHAP M1.4',
     title: 'Kegiatan (3 Lapisan)',
@@ -37,6 +29,7 @@ const appRoot = document.getElementById('app');
 
 const state = {
   route: 'overview',
+  routeParams: {},
   db: null,
   modeLabel: 'Memeriksa…',
   networkLabel: navigator.onLine ? 'Online (tidak diperlukan)' : 'Offline',
@@ -149,6 +142,14 @@ async function renderCurrentRoute() {
     await renderInboxView(mainEl, ctx);
     return;
   }
+  if (state.route === 'tasks') {
+    await renderTasksView(mainEl, ctx, state.routeParams);
+    return;
+  }
+  if (state.route === 'projects') {
+    await renderProjectsView(mainEl, ctx);
+    return;
+  }
   if (state.route === 'domains') {
     await renderDomainsView(mainEl, ctx);
     return;
@@ -177,9 +178,11 @@ async function renderCurrentRoute() {
   );
 }
 
-function navigate(route) {
-  if (route === state.route && mainEl.childNodes.length) return;
+function navigate(route, params = {}) {
+  const sameRoute = route === state.route && JSON.stringify(params) === JSON.stringify(state.routeParams);
+  if (sameRoute && mainEl.childNodes.length) return;
   state.route = route;
+  state.routeParams = params;
   renderCurrentRoute().catch((error) => {
     console.error(error);
     clear(mainEl);

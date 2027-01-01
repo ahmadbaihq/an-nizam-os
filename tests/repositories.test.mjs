@@ -108,3 +108,117 @@ test('inbox repository supports capture, filter, edit, process toggle, convert t
 
   sqlite.close();
 });
+
+import {
+  createProject,
+  deleteProject,
+  getProjectTaskCount,
+  listProjects,
+  setProjectStatus,
+  updateProject
+} from '../src/core/repositories/projects.js';
+import {
+  createTask,
+  deleteTask,
+  getTaskLogs,
+  listTasks,
+  setTaskStatus,
+  updateTask
+} from '../src/core/repositories/tasks.js';
+
+test('project repository tracks progress from tasks and safely unlinks on delete', async () => {
+  const { sqlite, db } = await setupDb();
+
+  await assert.rejects(() => createProject(db, { title: '   ' }));
+  await assert.rejects(() => createProject(db, { title: 'Bad date', deadline: '01-01-2027' }));
+
+  const prj = await createProject(db, {
+    title: 'Bangun An-Nizam OS',
+    description: 'Aplikasi offline',
+    domainId: 'dom-skill',
+    deadline: '2027-03-01'
+  });
+  assert.equal(prj.total_tasks, 0);
+  assert.equal(prj.done_tasks, 0);
+
+  const t1 = await createTask(db, { title: 'Desain skema', projectId: prj.id, status: 'done' });
+  await createTask(db, { title: 'Buat UI tugas', projectId: prj.id, status: 'in_progress' });
+
+  let rows = await listProjects(db, { status: 'active' });
+  assert.equal(rows[0].total_tasks, 2);
+  assert.equal(rows[0].done_tasks, 1);
+
+  await updateProject(db, prj.id, {
+    title: 'An-Nizam OS v1',
+    description: 'Target rilis M1',
+    domainId: 'dom-skill',
+    status: 'paused',
+    deadline: '2027-04-01'
+  });
+  await setProjectStatus(db, prj.id, 'active');
+  rows = await listProjects(db, { status: 'active', domainId: 'dom-skill' });
+  assert.equal(rows[0].title, 'An-Nizam OS v1');
+
+  assert.equal(await getProjectTaskCount(db, prj.id), 2);
+  await deleteProject(db, prj.id);
+
+  const surviving = await db.select('SELECT project_id FROM tasks WHERE id = $1', [t1.id]);
+  assert.equal(surviving[0].project_id, null);
+
+  sqlite.close();
+});
+
+test('task repository handles v2 fields, logs, completed_at toggle, filters, and cascade delete', async () => {
+  const { sqlite, db } = await setupDb();
+
+  await assert.rejects(() => createTask(db, { title: '' }));
+  await assert.rejects(() => createTask(db, { title: 'Bad min', estimatedMinutes: -10 }));
+
+  const task = await createTask(db, {
+    title: 'Pelajari Tauri IPC',
+    description: 'Baca dokumentasi command',
+    domainId: 'dom-skill',
+    status: 'today',
+    priority: 'high',
+    dueDate: '2027-01-05',
+    estimatedMinutes: 45,
+    nextAction: 'Buka contoh hello world',
+    blockerNote: 'Menunggu waktu luang'
+  });
+
+  assert.equal(task.estimated_minutes, 45);
+  assert.equal(task.next_action, 'Buka contoh hello world');
+  assert.equal(task.completed_at, null);
+
+  await setTaskStatus(db, task.id, 'done');
+  let fetched = await listTasks(db, { status: 'done', domainId: 'dom-skill' });
+  assert.equal(fetched.length, 1);
+  assert.ok(fetched[0].completed_at);
+
+  await updateTask(db, task.id, {
+    title: 'Pelajari Tauri IPC & SQL',
+    description: 'Update catatan',
+    domainId: 'dom-skill',
+    status: 'in_progress',
+    priority: 'normal',
+    dueDate: '2027-01-06',
+    estimatedMinutes: 60,
+    nextAction: 'Uji capability',
+    blockerNote: ''
+  });
+  fetched = await listTasks(db, { status: 'active' });
+  assert.equal(fetched[0].completed_at, null);
+  assert.equal(fetched[0].title, 'Pelajari Tauri IPC & SQL');
+
+  const logs = await getTaskLogs(db, task.id);
+  assert.deepEqual(
+    logs.map((l) => l.action),
+    ['status_changed:in_progress', 'status_changed:done', 'created']
+  );
+
+  await deleteTask(db, task.id);
+  const afterDeleteLogs = await getTaskLogs(db, task.id);
+  assert.equal(afterDeleteLogs.length, 0);
+
+  sqlite.close();
+});

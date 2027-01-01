@@ -12,12 +12,12 @@ Offline personal life management application for Windows and Android.
 - [Rencana Pengujian](docs/TEST-PLAN.md) — cakupan tes otomatis dan verifikasi runtime.
 - [Checklist M0](docs/M0_CHECKLIST.md) — status penerimaan fondasi M0.
 
-## Ruang Lingkup Saat Ini (M1.1 + M1.2)
+## Ruang Lingkup Saat Ini (M1.1 + M1.2 + M1.3)
 - Shell lintas platform Tauri 2 (Windows & Android) dengan navigasi responsif (sidebar desktop, tab bawah mobile) dan **toggle Light / Dark mode**.
 - Frontend bersama HTML/CSS/JavaScript (Vite), tanpa CDN eksternal.
 - Skema SQLite lokal **v2** (`001_initial_schema.sql` + `002_m1_core.sql`): `domains`, `inbox_items`, `projects`, `tasks`, `task_logs`, `daily_notes`, serta 3 tabel kegiatan terpisah (`activity_templates`, `activity_schedules`, `activity_logs`).
-- UI aktif: **Ringkasan**, **Inbox** (CRUD + konversi ke tugas), dan **Domain** (tambah, ubah nama, sembunyikan/tampilkan, urutkan, hapus).
-- Berikutnya: **M1.3** (UI Tugas & Proyek) dan **M1.4** (UI Kegiatan 3 Lapisan).
+- UI aktif: **Ringkasan**, **Inbox** (CRUD + konversi ke tugas), **Tugas** (domain, proyek, prioritas, deadline, estimasi, langkah berikutnya, hambatan, log), **Proyek** (progres otomatis dari tugas + tautan filter ke Tugas), dan **Domain** (tambah, ubah nama, sembunyikan/tampilkan, urutkan, hapus).
+- Berikutnya: **M1.4** (UI Kegiatan 3 Lapisan) dan *polish* desain akhir secara menyeluruh.
 
 ## Prasyarat
 - Node.js LTS & npm (untuk frontend build dan tes otomatis).
