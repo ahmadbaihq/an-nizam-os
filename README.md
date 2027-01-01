@@ -12,12 +12,13 @@ Offline personal life management application for Windows and Android.
 - [Rencana Pengujian](docs/TEST-PLAN.md) — cakupan tes otomatis dan verifikasi runtime.
 - [Checklist M0](docs/M0_CHECKLIST.md) — status penerimaan fondasi M0.
 
-## Ruang Lingkup Saat Ini (M1 Selesai: M1.1–M1.4)
+## Ruang Lingkup Saat Ini (M1 & M2 Selesai)
 - Shell lintas platform Tauri 2 (Windows & Android) dengan navigasi responsif (sidebar desktop, tab bawah mobile) dan **toggle Light / Dark mode**.
 - Frontend bersama HTML/CSS/JavaScript (Vite), tanpa CDN eksternal.
 - Skema SQLite lokal **v2** (`001_initial_schema.sql` + `002_m1_core.sql`): `domains`, `inbox_items`, `projects`, `tasks`, `task_logs`, `daily_notes`, serta 3 tabel kegiatan terpisah (`activity_templates`, `activity_schedules`, `activity_logs`).
-- UI aktif: **Ringkasan**, **Inbox** (CRUD + konversi ke tugas), **Tugas** (domain, proyek, prioritas, deadline, estimasi, langkah berikutnya, hambatan, log), **Proyek** (progres otomatis dari tugas + tautan filter ke Tugas), **Kegiatan** (3 lapisan terpisah: Template, Jadwal, Aktivitas Aktual & Spontan), dan **Domain** (tambah, ubah nama, sembunyikan/tampilkan, urutkan, hapus).
-- Berikutnya: **M2** (Dashboard harian, Today, kalender, catatan harian) dan *polish* desain akhir di akhir.
+- **M1:** Inbox, Tugas, Proyek, Kegiatan (3 lapisan terpisah: Template, Jadwal, Aktivitas Aktual & Spontan), dan Domain (dapat dikustomisasi penuh).
+- **M2:** Dashboard utama (prioritas maks. 3, jadwal hari ini, tugas mendatang 7 hari, proyek aktif, refleksi singkat), Kalender (Harian / Mingguan / Bulanan dengan ekspansi jadwal berulang in-memory dan pemisahan rencana vs aktual vs deadline), dan Catatan Harian.
+- Berikutnya: **M3** (Target/Goals, Finansial, Kesehatan), **M4** (Review reflektif), lalu *polish* desain akhir secara menyeluruh.
 
 ## Prasyarat
 - Node.js LTS & npm (untuk frontend build dan tes otomatis).
