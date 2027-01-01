@@ -13,6 +13,7 @@ import { renderNotesView } from './modules/notes-view.js';
 import { renderOverview } from './modules/overview.js';
 import { renderProjectsView } from './modules/projects-view.js';
 import { renderReviewsView } from './modules/reviews-view.js';
+import { renderSettingsView } from './modules/settings-view.js';
 import { renderTasksView } from './modules/tasks-view.js';
 
 const NAV_ITEMS = [
@@ -27,7 +28,8 @@ const NAV_ITEMS = [
   { id: 'finance', label: 'Finansial' },
   { id: 'health', label: 'Kesehatan' },
   { id: 'reviews', label: 'Review' },
-  { id: 'domains', label: 'Domain' }
+  { id: 'domains', label: 'Domain' },
+  { id: 'settings', label: 'Pengaturan' }
 ];
 
 const appRoot = document.getElementById('app');
@@ -136,7 +138,11 @@ async function renderCurrentRoute() {
     modeLabel: state.modeLabel,
     networkLabel: state.networkLabel,
     detailMessage: state.detailMessage,
-    navigate
+    navigate,
+    toggleTheme: () => {
+      state.theme = toggleTheme();
+      updateThemeButtons();
+    }
   };
 
   if (state.route === 'overview') {
@@ -185,6 +191,10 @@ async function renderCurrentRoute() {
   }
   if (state.route === 'domains') {
     await renderDomainsView(mainEl, ctx);
+    return;
+  }
+  if (state.route === 'settings') {
+    await renderSettingsView(mainEl, ctx);
     return;
   }
 }

@@ -20,7 +20,8 @@ Offline personal life management application for Windows and Android.
 - **M2:** Dashboard utama, Kalender (Harian / Mingguan / Bulanan), dan Catatan Harian.
 - **M3:** Target (`Target → Proyek → Tugas`), Finansial (kategori, transaksi Rupiah integer, saldo, anggaran bulanan, target tabungan), dan Kesehatan.
 - **M4:** Review reflektif (Harian / Mingguan / Bulanan) dengan ringkasan faktual dan gambaran enam bidang kehidupan tanpa skor atau hukuman.
-- Berikutnya: **M5/M6** (backup/restore manual + validasi, migrasi ke Rust, build Windows & Android) dan *polish* desain akhir menyeluruh.
+- **Pengaturan & Backup/Restore:** export/import JSON manual dengan whitelist tabel/kolom, validasi skema, salinan pengaman otomatis sebelum restore, dan rollback otomatis jika restore gagal.
+- Berikutnya: **Desain Akhir (UI/UX Polish)** menyeluruh, lalu stabilisasi **M5/M6** (build Android APK & migrasi sisi Rust / keamanan lanjutan).
 
 ## Prasyarat
 - Node.js LTS & npm (untuk frontend build dan tes otomatis).

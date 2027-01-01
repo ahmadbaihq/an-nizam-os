@@ -3,9 +3,10 @@ import m1CoreSql from '../../database/migrations/002_m1_core.sql?raw';
 import m3LifeSql from '../../database/migrations/003_m3_life.sql?raw';
 import m4ReviewsSql from '../../database/migrations/004_m4_reviews.sql?raw';
 import { ensureTableColumns } from './ids.js';
+import { LATEST_SCHEMA_VERSION } from './schema-version.js';
 import { splitSqlStatements } from './sql-utils.js';
 
-export const LATEST_SCHEMA_VERSION = 4;
+export { LATEST_SCHEMA_VERSION };
 
 export const V2_TASK_EXTRA_COLUMNS = [
   { name: 'project_id', definition: 'TEXT REFERENCES projects(id) ON DELETE SET NULL' },
