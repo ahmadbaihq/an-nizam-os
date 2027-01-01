@@ -1,7 +1,9 @@
 import './assets/tokens.css';
 import './assets/app.css';
 import { initializeDatabase, isTauriRuntime } from './core/database.js';
+import { parseIsoDate } from './core/calendar-utils.js';
 import { clear, el } from './core/dom.js';
+import { getTodayIsoDate } from './core/repositories/activities.js';
 import { applyThemeMode, getThemeMode } from './core/theme.js';
 import { renderActivitiesView } from './modules/activities-view.js';
 import { renderCalendarView } from './modules/calendar-view.js';
@@ -20,49 +22,49 @@ import { icon } from './ui/icons.js';
 
 export const NAV_GROUPS = [
   {
-    id: 'daily',
-    label: 'Harian',
+    id: 'utama',
+    label: 'Utama',
     items: [
-      { id: 'overview', label: 'Dashboard', icon: 'overview' },
+      { id: 'overview', label: 'Hari ini', icon: 'overview' },
       { id: 'inbox', label: 'Inbox', icon: 'inbox' },
-      { id: 'calendar', label: 'Kalender', icon: 'calendar' },
-      { id: 'notes', label: 'Catatan', icon: 'notes' }
+      { id: 'tasks', label: 'Tugas', icon: 'tasks' }
     ]
   },
   {
-    id: 'execution',
-    label: 'Eksekusi',
+    id: 'perencanaan',
+    label: 'Perencanaan',
     items: [
-      { id: 'tasks', label: 'Tugas', icon: 'tasks' },
+      { id: 'calendar', label: 'Kalender', icon: 'calendar' },
+      { id: 'notes', label: 'Catatan', icon: 'notes' },
       { id: 'projects', label: 'Proyek', icon: 'projects' },
-      { id: 'activities', label: 'Kegiatan', icon: 'activities' }
+      { id: 'activities', label: 'Aktivitas', icon: 'activities' }
     ]
   },
   {
-    id: 'life',
-    label: 'Kehidupan',
+    id: 'pilar',
+    label: 'Pilar Hidup',
     items: [
       { id: 'goals', label: 'Target', icon: 'goals' },
-      { id: 'finance', label: 'Finansial', icon: 'finance' },
+      { id: 'finance', label: 'Keuangan', icon: 'finance' },
       { id: 'health', label: 'Kesehatan', icon: 'health' },
       { id: 'domains', label: 'Domain', icon: 'domains' }
     ]
   },
   {
-    id: 'reflection',
-    label: 'Refleksi',
+    id: 'sistem',
+    label: 'Sistem',
     items: [
-      { id: 'reviews', label: 'Review', icon: 'reviews' },
+      { id: 'reviews', label: 'Refleksi', icon: 'reviews' },
       { id: 'settings', label: 'Pengaturan', icon: 'settings' }
     ]
   }
 ];
 
 const MOBILE_PRIMARY_TABS = [
-  { id: 'overview', label: 'Beranda', icon: 'overview' },
+  { id: 'overview', label: 'Hari ini', icon: 'overview' },
   { id: 'inbox', label: 'Inbox', icon: 'inbox' },
   { id: 'tasks', label: 'Tugas', icon: 'tasks' },
-  { id: 'calendar', label: 'Kalender', icon: 'calendar' }
+  { id: 'activities', label: 'Aktivitas', icon: 'activities' }
 ];
 
 const ROUTE_RENDERERS = {
@@ -102,27 +104,31 @@ const mainEl = el('main', { className: 'content', id: 'main-content', tabindex: 
 let drawerBackdrop;
 let drawerEl;
 
+function formatShortToday() {
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  }).format(parseIsoDate(getTodayIsoDate()));
+}
+
 function createThemeSegmented() {
   const wrap = el('div', { className: 'theme-segmented', role: 'group', 'aria-label': 'Pilih tema tampilan' });
   const options = [
-    { mode: 'light', label: 'Terang', icon: 'sun' },
-    { mode: 'dark', label: 'Gelap', icon: 'moon' },
-    { mode: 'system', label: 'Sistem', icon: 'monitor' }
+    { mode: 'light', label: 'Light' },
+    { mode: 'dark', label: 'Dark' },
+    { mode: 'system', label: 'System' }
   ];
   const btns = [];
 
   for (const opt of options) {
-    const btn = el(
-      'button',
-      {
-        type: 'button',
-        className: 'theme-seg-btn',
-        'aria-label': `Tema ${opt.label}`,
-        onClick: () => setThemeMode(opt.mode)
-      },
-      icon(opt.icon, 'sm'),
-      el('span', { text: opt.label })
-    );
+    const btn = el('button', {
+      type: 'button',
+      className: 'theme-seg-btn',
+      text: opt.label,
+      'aria-label': `Tema ${opt.label}`,
+      onClick: () => setThemeMode(opt.mode)
+    });
     btns.push({ mode: opt.mode, btn });
     wrap.append(btn);
   }
@@ -153,20 +159,7 @@ function setDrawerOpen(next) {
   if (drawerEl) drawerEl.hidden = !state.drawerOpen;
 }
 
-function buildBrandBlock(subText = 'Offline · Lokal') {
-  return el(
-    'div',
-    { className: 'brand' },
-    el('span', { className: 'brand-mark', text: 'N', 'aria-hidden': 'true' }),
-    el('div', {},
-      el('div', { className: 'brand-name', text: 'An-Nizam OS' }),
-      el('div', { className: 'brand-sub', text: subText })
-    )
-  );
-}
-
 function buildShell() {
-  // Desktop sidebar with 4 groups
   const navGroupsWrap = el('nav', { className: 'nav-groups', 'aria-label': 'Navigasi utama' });
   for (const group of NAV_GROUPS) {
     const groupEl = el('div', { className: 'nav-group' },
@@ -193,29 +186,23 @@ function buildShell() {
   const sidebar = el(
     'aside',
     { className: 'sidebar' },
-    buildBrandBlock('Offline · Lokal'),
+    el('div', { className: 'brand' },
+      el('span', { className: 'brand-name', text: 'An-Nizam' }),
+      el('span', { className: 'brand-dot', 'aria-hidden': 'true' })
+    ),
     navGroupsWrap,
     el('div', { className: 'sidebar-footer' }, createThemeSegmented())
   );
 
-  // Mobile sticky topbar
+  // Mobile sticky top bar ("An-Nizam" left, "Jum, 1 Jan" right)
   const mobileTopbar = el(
     'header',
     { className: 'mobile-topbar' },
-    buildBrandBlock('Offline'),
-    el(
-      'button',
-      {
-        type: 'button',
-        className: 'btn btn-ghost btn-sm btn-icon',
-        'aria-label': 'Buka semua menu',
-        onClick: () => setDrawerOpen(true)
-      },
-      icon('menu')
-    )
+    el('span', { className: 'brand-name', text: 'An-Nizam' }),
+    el('span', { className: 'mobile-date-label', text: formatShortToday() })
   );
 
-  // Mobile 5-slot bottom navigation bar
+  // Mobile 5-slot bottom nav (Hari ini, Inbox, Tugas, Aktivitas, Menu)
   const bottomNav = el('nav', { className: 'mobile-bottomnav', 'aria-label': 'Navigasi cepat' });
   for (const tab of MOBILE_PRIMARY_TABS) {
     const btn = el(
@@ -245,7 +232,7 @@ function buildShell() {
   bottomButtons.set('more', moreBtn);
   bottomNav.append(moreBtn);
 
-  // Mobile full-module drawer sheet
+  // Mobile full-module bottom sheet drawer
   drawerBackdrop = el('div', {
     className: 'drawer-backdrop',
     hidden: true,
@@ -273,30 +260,31 @@ function buildShell() {
   );
 
   for (const group of NAV_GROUPS) {
-    const gEl = el('div', { className: 'nav-group' },
-      el('span', { className: 'nav-group-label', text: group.label }),
-      el('div', { className: 'drawer-grid' },
-        group.items.map((item) => {
-          const btn = el(
-            'button',
-            {
-              type: 'button',
-              className: 'nav-item',
-              onClick: () => {
-                setDrawerOpen(false);
-                navigate(item.id);
-              }
-            },
-            icon(item.icon),
-            el('span', { text: item.label })
-          );
-          if (!navButtons.has(item.id)) navButtons.set(item.id, []);
-          navButtons.get(item.id).push(btn);
-          return btn;
-        })
+    drawerEl.append(
+      el('div', { className: 'nav-group' },
+        el('span', { className: 'nav-group-label', text: group.label }),
+        el('div', { className: 'drawer-grid' },
+          group.items.map((item) => {
+            const btn = el(
+              'button',
+              {
+                type: 'button',
+                className: 'nav-item',
+                onClick: () => {
+                  setDrawerOpen(false);
+                  navigate(item.id);
+                }
+              },
+              icon(item.icon),
+              el('span', { text: item.label })
+            );
+            if (!navButtons.has(item.id)) navButtons.set(item.id, []);
+            navButtons.get(item.id).push(btn);
+            return btn;
+          })
+        )
       )
     );
-    drawerEl.append(gEl);
   }
   drawerEl.append(
     el('div', { className: 'sidebar-footer' },

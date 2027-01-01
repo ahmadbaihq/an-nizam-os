@@ -1,233 +1,393 @@
-import { addDays, expandSchedulesInRange, formatLongDateId } from '../core/calendar-utils.js';
+import { addDays, expandSchedulesInRange, parseIsoDate } from '../core/calendar-utils.js';
 import { verifyFoundation } from '../core/database.js';
 import { clear, el } from '../core/dom.js';
 import { LATEST_SCHEMA_VERSION } from '../core/migrations.js';
-import { getTodayIsoDate, listActivityLogs, listSchedules } from '../core/repositories/activities.js';
-import { listInboxItems } from '../core/repositories/inbox.js';
+import { getTodayIsoDate, listSchedules } from '../core/repositories/activities.js';
+import { formatRupiah, getFinanceSummary } from '../core/repositories/finance.js';
+import { getHealthLog } from '../core/repositories/health.js';
+import { createInboxItem } from '../core/repositories/inbox.js';
 import { getDailyNote, saveDailyNote } from '../core/repositories/notes.js';
-import { listProjects } from '../core/repositories/projects.js';
-import { listTasks, setTaskStatus } from '../core/repositories/tasks.js';
+import { createTask, listTasks, setTaskStatus } from '../core/repositories/tasks.js';
 import {
   badge,
   button,
-  domainBadge,
   feedbackNode,
-  pageHeader,
-  progressBar,
-  sectionHeader,
   showFeedback,
-  statCard,
   statusRow
 } from '../ui/components.js';
+import { icon } from '../ui/icons.js';
+
+const PRIORITY_LABELS = {
+  high: 'Prioritas tinggi',
+  normal: 'Prioritas normal',
+  low: 'Prioritas rendah'
+};
+
+const EMPTY_FOCUS_LABELS = [
+  'Tambah fokus pertama',
+  'Tambah fokus kedua',
+  'Tambah fokus ketiga'
+];
+
+function formatHeroDate(isoDate) {
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long'
+  }).format(parseIsoDate(isoDate));
+}
+
+function formatDayShort(isoDate) {
+  return new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(parseIsoDate(isoDate));
+}
 
 export async function renderOverview(container, ctx) {
   clear(container);
 
   const today = getTodayIsoDate();
-  const header = pageHeader({
-    eyebrow: formatLongDateId(today),
-    title: 'Dashboard',
-    description: 'Gambaran tenang hari ini—fokus dulu pada yang penting, detail lain tersedia saat dibuka.',
-    actions: [
-      button({ label: 'Inbox', iconName: 'inbox', variant: 'secondary', size: 'sm', onClick: () => ctx.navigate('inbox') }),
-      button({ label: 'Kalender', iconName: 'calendar', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('calendar', { mode: 'day', date: today }) })
-    ]
-  });
-  container.append(header);
+  let selectedStripDate = today;
+  let addingSlotIndex = null;
 
+  // Fallback for browser preview without Tauri SQLite runtime
   if (!ctx.db) {
     container.append(
+      el('header', { className: 'today-header' },
+        el('h1', { className: 'today-title', text: formatHeroDate(today) }),
+        el('p', { className: 'today-subtitle', text: ctx.modeLabel })
+      ),
       el('section', { className: 'panel' },
         statusRow('Status aplikasi', ctx.modeLabel, 'status-warn'),
         statusRow('Database lokal', 'Memerlukan runtime Tauri', 'status-muted'),
         statusRow('Mode jaringan', ctx.networkLabel, 'status-muted')
       ),
-      el('p', {
-        className: 'muted small mt-md',
-        text: ctx.detailMessage || 'Jalankan lewat `npm run tauri -- dev` untuk mengelola data SQLite lokal.'
-      })
+      el('p', { className: 'muted small mt-md', text: ctx.detailMessage || 'Jalankan lewat `npm run tauri -- dev` untuk mengelola data SQLite lokal.' })
     );
     return;
   }
 
-  const nextWeek = addDays(today, 7);
-  const [status, allSchedules, todayLogs, activeTasks, projects, inboxPending, todayNote] = await Promise.all([
-    verifyFoundation(ctx.db),
-    listSchedules(ctx.db, { status: 'all' }),
-    listActivityLogs(ctx.db, { date: today }),
-    listTasks(ctx.db, { status: 'active' }),
-    listProjects(ctx.db, { status: 'active' }),
-    listInboxItems(ctx.db, { filter: 'pending' }),
-    getDailyNote(ctx.db, today)
-  ]);
+  async function renderDashboard() {
+    clear(container);
+    const weekDates = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+    const weekEnd = weekDates[6];
+    const monthKey = today.slice(0, 7);
 
-  const todaySchedules = expandSchedulesInRange(allSchedules, today, today);
-  const topPriorities = activeTasks
-    .filter((t) => t.status === 'today' || t.priority === 'high')
-    .slice(0, 3);
-  const upcomingTasks = activeTasks
-    .filter((t) => t.due_date && t.due_date <= nextWeek)
-    .slice(0, 5);
+    const [status, allSchedules, activeTasks, todayNote, financeSummary, todayHealth] = await Promise.all([
+      verifyFoundation(ctx.db),
+      listSchedules(ctx.db, { status: 'all' }),
+      listTasks(ctx.db, { status: 'active' }),
+      getDailyNote(ctx.db, today),
+      getFinanceSummary(ctx.db, monthKey),
+      getHealthLog(ctx.db, today)
+    ]);
 
-  const schemaReady = status.schemaVersion === LATEST_SCHEMA_VERSION;
-  const pragmasOk = status.foreignKeys && status.journalMode === 'wal';
+    const expandedWeek = expandSchedulesInRange(allSchedules, today, weekEnd);
+    const todaySchedules = expandedWeek.filter((s) => s.occurrence_date === today);
 
-  const statsGrid = el(
-    'section',
-    { className: 'stats-grid', 'aria-label': 'Ringkasan hari ini' },
-    statCard({ label: 'Jadwal hari ini', value: String(todaySchedules.length), onClick: () => ctx.navigate('calendar', { mode: 'day', date: today }) }),
-    statCard({ label: 'Aktivitas tercatat', value: String(todayLogs.length), onClick: () => ctx.navigate('activities', { tab: 'logs' }) }),
-    statCard({ label: 'Inbox menunggu', value: String(inboxPending.length), onClick: () => ctx.navigate('inbox') }),
-    statCard({ label: 'Proyek aktif', value: String(projects.length), onClick: () => ctx.navigate('projects') })
-  );
+    // Up to 3 main focus tasks (status 'today' first, then 'high' priority)
+    const focusTasks = activeTasks
+      .filter((t) => t.status === 'today' || t.priority === 'high')
+      .slice(0, 3);
 
-  // Priorities (max 3)
-  const priorityPanel = el('section', { className: 'panel' },
-    sectionHeader('Prioritas utama (maks. 3)', button({ label: 'Tugas', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('tasks') }))
-  );
-  if (!topPriorities.length) {
-    priorityPanel.append(el('p', { className: 'muted small', text: 'Belum ada tugas berstatus Hari ini atau prioritas Tinggi.' }));
-  } else {
-    for (const t of topPriorities) {
-      priorityPanel.append(
-        el('div', { className: 'agenda-item dashboard-row' },
-          el('div', { className: 'item-main' },
-            el('div', { className: 'item-title-row' },
-              el('strong', { text: t.title }),
-              t.priority === 'high' ? badge('Tinggi', 'gold') : null,
-              domainBadge(t.domain_name)
-            ),
-            t.due_date ? el('p', { className: 'item-meta', text: `Target ${t.due_date}` }) : null
-          ),
-          button({
-            label: 'Selesai',
-            iconName: 'check',
-            variant: 'secondary',
-            size: 'sm',
-            onClick: async () => {
-              await setTaskStatus(ctx.db, t.id, 'done');
-              await renderOverview(container, ctx);
-            }
-          })
-        )
-      );
-    }
-  }
+    const subtitleParts = [
+      focusTasks.length > 0 ? `${focusTasks.length} prioritas menunggu` : 'Belum ada prioritas hari ini',
+      todaySchedules.length > 0 ? `${todaySchedules.length} jadwal hari ini` : 'Tidak ada jadwal lain hari ini'
+    ];
 
-  // Today's schedule
-  const schedulePanel = el('section', { className: 'panel' },
-    sectionHeader('Jadwal hari ini', button({ label: 'Kegiatan', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('activities', { tab: 'schedules' }) }))
-  );
-  if (!todaySchedules.length) {
-    schedulePanel.append(el('p', { className: 'muted small', text: 'Tidak ada jadwal rencana hari ini.' }));
-  } else {
-    for (const s of todaySchedules.slice(0, 5)) {
-      schedulePanel.append(
-        el('div', { className: 'agenda-item' },
-          el('div', { className: 'item-title-row' },
-            el('strong', { text: s.title }),
-            s.start_time ? badge(s.start_time, 'ok') : null,
-            s.planned_minutes !== null ? badge(`${s.planned_minutes} mnt`) : null,
-            domainBadge(s.domain_name)
-          )
-        )
-      );
-    }
-  }
+    // 1. Hero Date Header (desktop)
+    const header = el('header', { className: 'today-header' },
+      el('h1', { className: 'today-title', text: formatHeroDate(today) }),
+      el('p', { className: 'today-subtitle', text: `${subtitleParts.join(' · ')}.` })
+    );
 
-  // Upcoming tasks
-  const upcomingPanel = el('section', { className: 'panel' },
-    sectionHeader('Tugas mendatang (7 hari)', button({ label: 'Semua', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('tasks') }))
-  );
-  if (!upcomingTasks.length) {
-    upcomingPanel.append(el('p', { className: 'muted small', text: 'Tidak ada deadline mendesak dalam 7 hari ke depan.' }));
-  } else {
-    for (const t of upcomingTasks) {
-      const overdue = t.due_date < today;
-      upcomingPanel.append(
-        el('div', { className: 'agenda-item' },
-          el('div', { className: 'item-title-row' },
-            el('strong', { text: t.title }),
-            badge(overdue ? `Lewat · ${t.due_date}` : t.due_date, overdue ? 'danger' : 'gold')
-          ),
-          t.project_title ? el('p', { className: 'item-meta', text: t.project_title }) : null
-        )
-      );
-    }
-  }
-
-  // Active projects
-  const projectsPanel = el('section', { className: 'panel' },
-    sectionHeader('Proyek aktif', button({ label: 'Proyek', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('projects') }))
-  );
-  if (!projects.length) {
-    projectsPanel.append(el('p', { className: 'muted small', text: 'Belum ada proyek aktif.' }));
-  } else {
-    for (const p of projects.slice(0, 4)) {
-      projectsPanel.append(
-        el('div', { className: 'agenda-item' },
-          el('div', { className: 'dashboard-row' },
-            el('div', { className: 'item-title-row' },
-              el('strong', { text: p.title }),
-              domainBadge(p.domain_name)
-            ),
-            button({ label: 'Lihat', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('tasks', { projectId: p.id }) })
-          ),
-          p.total_tasks > 0
-            ? progressBar({ value: p.done_tasks, max: p.total_tasks, label: `${p.done_tasks}/${p.total_tasks} selesai` })
-            : el('p', { className: 'item-meta', text: 'Belum ada tugas terkait.' })
-        )
-      );
-    }
-  }
-
-  // Quick reflection
-  const noteFeedback = feedbackNode();
-  const noteBox = el('textarea', {
-    id: 'quick-reflection',
-    className: 'input textarea',
-    rows: '2',
-    placeholder: 'Refleksi singkat hari ini (opsional)…'
-  });
-  noteBox.value = todayNote?.content ?? '';
-
-  const reflectionPanel = el(
-    'form',
-    {
-      className: 'panel mt-lg',
+    // 2. Full-width Inline Quick Capture to Inbox
+    const captureFeedback = feedbackNode();
+    const captureInput = el('input', {
+      type: 'text',
+      className: 'today-capture-input',
+      placeholder: 'Ada yang kepikiran? Tulis di sini, masuk ke Inbox…',
+      maxlength: '160',
+      'aria-label': 'Tangkap cepat ke Inbox'
+    });
+    const captureForm = el('form', {
       onSubmit: async (e) => {
         e.preventDefault();
+        const text = captureInput.value.trim();
+        if (!text) return;
         try {
-          await saveDailyNote(ctx.db, today, noteBox.value);
-          showFeedback(noteFeedback, 'Refleksi tersimpan.', 'ok');
+          await createInboxItem(ctx.db, { title: text });
+          captureInput.value = '';
+          showFeedback(captureFeedback, 'Tersimpan ke Inbox.', 'ok');
         } catch (err) {
-          showFeedback(noteFeedback, err.message, 'error');
+          showFeedback(captureFeedback, err.message, 'error');
         }
       }
     },
-    sectionHeader('Refleksi singkat hari ini', button({ label: 'Buka Catatan', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('notes', { date: today }) })),
-    el('label', { for: 'quick-reflection', className: 'sr-only', text: 'Refleksi singkat hari ini' }),
-    noteBox,
-    el('div', { className: 'form-actions' },
-      button({ label: 'Simpan Refleksi', variant: 'primary', size: 'sm', type: 'submit' }),
-      noteFeedback
-    )
-  );
+      el('div', { className: 'today-capture' },
+        icon('thought', 'sm'),
+        captureInput,
+        button({ label: 'Simpan', variant: 'ghost', size: 'sm', type: 'submit' })
+      ),
+      captureFeedback
+    );
 
-  // Collapsible local system diagnostics
-  const systemDetails = el(
-    'details',
-    { className: 'panel mt-md' },
-    el('summary', { className: 'summary-toggle', text: `Status sistem lokal · SQLite v${status.schemaVersion ?? '?'} · ${pragmasOk ? 'FK ON / WAL' : 'Periksa PRAGMA'}` }),
-    el('div', { className: 'mt-sm' },
-      statusRow('Status aplikasi', schemaReady ? 'Siap' : 'Perlu migrasi', schemaReady ? 'status-ok' : 'status-warn'),
-      statusRow('Database lokal', 'SQLite aktif', 'status-ok'),
-      statusRow('Domain aktif', `${status.domainActive}/${status.domainTotal}`, 'status-ok'),
-      statusRow('PRAGMA SQLite', `FK ${status.foreignKeys ? 'ON' : 'OFF'} · ${status.journalMode.toUpperCase()}`, pragmasOk ? 'status-ok' : 'status-warn'),
-      statusRow('Mode jaringan', ctx.networkLabel, 'status-muted')
-    )
-  );
+    // 3. Left Column: 3 Fokus Hari Ini + Collapsible Reflection
+    const focusSlotsWrap = el('div', { className: 'focus-slots' });
+    for (let i = 0; i < 3; i += 1) {
+      const task = focusTasks[i];
+      if (task) {
+        const metaParts = [task.domain_name, PRIORITY_LABELS[task.priority] || task.priority].filter(Boolean);
+        focusSlotsWrap.append(
+          el('div', { className: 'focus-slot' },
+            el('span', { className: 'focus-num', text: String(i + 1) }),
+            el('div', { className: 'focus-slot-main' },
+              el('div', { className: 'focus-slot-title', text: task.title }),
+              el('div', { className: 'focus-slot-meta', text: metaParts.join(' · ') })
+            ),
+            el('button', {
+              type: 'button',
+              className: 'focus-done-btn',
+              onClick: async () => {
+                await setTaskStatus(ctx.db, task.id, 'done');
+                await renderDashboard();
+              }
+            }, icon('check', 'sm'), el('span', { text: 'Selesai' }))
+          )
+        );
+      } else if (addingSlotIndex === i) {
+        const newFocusInput = el('input', {
+          type: 'text',
+          className: 'input',
+          placeholder: 'Judul fokus hari ini…',
+          maxlength: '160',
+          required: true
+        });
+        const inlineForm = el('form', {
+          className: 'focus-slot',
+          onSubmit: async (e) => {
+            e.preventDefault();
+            if (!newFocusInput.value.trim()) return;
+            await createTask(ctx.db, {
+              title: newFocusInput.value.trim(),
+              status: 'today',
+              priority: 'high'
+            });
+            addingSlotIndex = null;
+            await renderDashboard();
+          }
+        },
+          el('span', { className: 'focus-num', text: String(i + 1) }),
+          el('div', { className: 'focus-inline-form' },
+            newFocusInput,
+            button({ label: 'Tambah', variant: 'primary', size: 'sm', type: 'submit' }),
+            button({ label: 'Batal', variant: 'ghost', size: 'sm', onClick: async () => { addingSlotIndex = null; await renderDashboard(); } })
+          )
+        );
+        focusSlotsWrap.append(inlineForm);
+        setTimeout(() => newFocusInput.focus(), 0);
+      } else {
+        focusSlotsWrap.append(
+          el('button', {
+            type: 'button',
+            className: 'focus-slot is-empty',
+            onClick: async () => {
+              addingSlotIndex = i;
+              await renderDashboard();
+            }
+          },
+            el('span', { className: 'focus-num', text: String(i + 1) }),
+            el('span', { text: EMPTY_FOCUS_LABELS[i] })
+          )
+        );
+      }
+    }
 
-  const mainGrid = el('div', { className: 'dashboard-grid mt-md' }, priorityPanel, schedulePanel, upcomingPanel, projectsPanel);
-  container.append(statsGrid, mainGrid, reflectionPanel, systemDetails);
+    const focusCard = el('section', { className: 'focus-card', 'aria-label': 'Tiga fokus hari ini' },
+      el('div', { className: 'focus-card-head' },
+        el('h2', { className: 'focus-card-title', text: '3 Fokus Hari Ini' }),
+        button({ iconName: 'plus', variant: 'ghost', size: 'sm', ariaLabel: 'Tambah fokus baru', onClick: () => ctx.navigate('tasks', { status: 'today' }) })
+      ),
+      focusSlotsWrap
+    );
+
+    // Collapsible reflection accordion
+    const refFeedback = feedbackNode();
+    const refTextarea = el('textarea', {
+      id: 'today-reflection',
+      className: 'input textarea',
+      rows: '3',
+      placeholder: 'Tulis catatan singkat atau syukur hari ini…'
+    });
+    refTextarea.value = todayNote?.content ?? '';
+
+    const reflectionCard = el('details', { className: 'reflection-accordion' },
+      el('summary', { className: 'reflection-summary' },
+        el('span', { text: 'Tulis refleksi singkat hari ini (opsional) →' }),
+        icon('chevronDown', 'sm')
+      ),
+      el('form', {
+        className: 'reflection-body',
+        onSubmit: async (e) => {
+          e.preventDefault();
+          try {
+            await saveDailyNote(ctx.db, today, refTextarea.value);
+            showFeedback(refFeedback, 'Refleksi tersimpan.', 'ok');
+          } catch (err) {
+            showFeedback(refFeedback, err.message, 'error');
+          }
+        }
+      },
+        el('label', { for: 'today-reflection', className: 'sr-only', text: 'Refleksi singkat hari ini' }),
+        refTextarea,
+        el('div', { className: 'form-actions' },
+          button({ label: 'Simpan Refleksi', variant: 'primary', size: 'sm', type: 'submit' }),
+          button({ label: 'Buka Catatan', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('notes', { date: today }) }),
+          refFeedback
+        )
+      )
+    );
+
+    // 4. Right Column: Jadwal (sage card) + 7 Hari ke Depan + Keuangan & Kesehatan
+    const scheduleCard = el('section', { className: 'sage-card', 'aria-label': 'Jadwal hari ini' },
+      el('div', { className: 'panel-head' },
+        el('h2', { className: 'panel-title', text: 'Jadwal' }),
+        todaySchedules.length ? badge(`${todaySchedules.length}`, 'ok') : null
+      )
+    );
+    if (!todaySchedules.length) {
+      scheduleCard.append(el('p', { className: 'muted small', text: 'Hari ini masih kosong.' }));
+    } else {
+      for (const s of todaySchedules.slice(0, 4)) {
+        scheduleCard.append(
+          el('div', { className: 'agenda-item' },
+            el('div', { className: 'item-title-row' },
+              el('strong', { text: s.title }),
+              s.start_time ? badge(s.start_time, 'ok') : null,
+              s.planned_minutes !== null ? badge(`${s.planned_minutes} mnt`) : null
+            )
+          )
+        );
+      }
+    }
+    scheduleCard.append(
+      el('div', { className: 'mt-md' },
+        el('button', {
+          type: 'button',
+          className: 'add-pill-btn',
+          onClick: () => ctx.navigate('activities', { tab: 'schedules' })
+        }, icon('plus', 'sm'), el('span', { text: 'Tambah kegiatan' }))
+      )
+    );
+
+    // 7-day interactive strip
+    const deadlinesList = el('div', { className: 'mt-sm' });
+    const stripWrap = el('div', { className: 'week-strip', role: 'group', 'aria-label': '7 hari ke depan' });
+
+    function renderDeadlineSummary() {
+      clear(deadlinesList);
+      const dueSelected = activeTasks.filter((t) => t.due_date === selectedStripDate);
+      if (!dueSelected.length) {
+        deadlinesList.append(el('p', { className: 'muted small', text: 'Tidak ada deadline.' }));
+        return;
+      }
+      for (const t of dueSelected.slice(0, 3)) {
+        deadlinesList.append(
+          el('div', { className: 'item-title-row mt-xs' },
+            el('span', { className: 'small', text: t.title }),
+            badge(t.priority === 'high' ? 'Tinggi' : 'Deadline', t.priority === 'high' ? 'gold' : 'neutral')
+          )
+        );
+      }
+    }
+
+    const stripButtons = [];
+    for (const date of weekDates) {
+      const hasDue = activeTasks.some((t) => t.due_date === date);
+      const hasSch = expandedWeek.some((s) => s.occurrence_date === date);
+      const isToday = date === today;
+      const btn = el('button', {
+        type: 'button',
+        className: `week-pill ${isToday ? 'is-today' : ''} ${date === selectedStripDate ? 'is-selected' : ''}`,
+        onClick: () => {
+          selectedStripDate = date;
+          for (const item of stripButtons) {
+            item.btn.classList.toggle('is-selected', item.date === selectedStripDate);
+          }
+          renderDeadlineSummary();
+        }
+      },
+        el('span', { className: 'week-pill-day', text: formatDayShort(date) }),
+        el('span', { className: 'week-pill-num', text: String(Number(date.slice(8, 10))) }),
+        (hasDue || hasSch) ? el('span', { className: 'week-pill-dot', 'aria-hidden': 'true' }) : null
+      );
+      stripButtons.push({ date, btn });
+      stripWrap.append(btn);
+    }
+    renderDeadlineSummary();
+
+    const weekCard = el('section', { className: 'panel', 'aria-label': '7 hari ke depan' },
+      el('div', { className: 'panel-head' },
+        el('h2', { className: 'panel-title', text: '7 Hari ke Depan' }),
+        button({ iconName: 'chevronRight', variant: 'ghost', size: 'sm', ariaLabel: 'Buka kalender', onClick: () => ctx.navigate('calendar', { mode: 'week', date: today }) })
+      ),
+      stripWrap,
+      deadlinesList
+    );
+
+    // Compact Keuangan & Kesehatan dual summary bars
+    const finRatio = financeSummary.monthIncome > 0
+      ? Math.max(8, Math.min(100, Math.round((Math.max(0, financeSummary.monthNet) / financeSummary.monthIncome) * 100)))
+      : (financeSummary.balance > 0 ? 60 : 0);
+    const finFill = el('div', { className: 'mini-meter-fill' });
+    finFill.style.width = `${finRatio}%`;
+
+    const sleepHours = todayHealth?.sleep_hours ?? null;
+    const sleepRatio = sleepHours !== null ? Math.max(8, Math.min(100, Math.round((sleepHours / 8) * 100))) : 0;
+    const healthFill = el('div', { className: 'mini-meter-fill is-gold' });
+    healthFill.style.width = `${sleepRatio}%`;
+
+    const finHealthCard = el('section', { className: 'panel', 'aria-label': 'Keuangan dan kesehatan' },
+      el('h2', { className: 'panel-title', text: 'Keuangan & Kesehatan' }),
+      el('div', { className: 'dual-summary' },
+        el('button', { type: 'button', className: 'mini-meter-btn', onClick: () => ctx.navigate('finance') },
+          icon('finance', 'sm'),
+          el('div', { className: 'mini-meter-col' },
+            el('div', { className: 'mini-meter-track' }, finFill),
+            el('span', { className: 'mini-meter-caption', text: formatRupiah(financeSummary.balance) })
+          )
+        ),
+        el('button', { type: 'button', className: 'mini-meter-btn', onClick: () => ctx.navigate('health') },
+          icon('health', 'sm'),
+          el('div', { className: 'mini-meter-col' },
+            el('div', { className: 'mini-meter-track' }, healthFill),
+            el('span', { className: 'mini-meter-caption', text: sleepHours !== null ? `Tidur ${sleepHours} jam` : 'Belum dicatat' })
+          )
+        )
+      )
+    );
+
+    // Subtle system status footer
+    const schemaReady = status.schemaVersion === LATEST_SCHEMA_VERSION;
+    const pragmasOk = status.foreignKeys && status.journalMode === 'wal';
+    const sysDetails = el('details', { className: 'reflection-accordion mt-md' },
+      el('summary', { className: 'reflection-summary muted small' },
+        el('span', { text: `Status sistem lokal · SQLite v${status.schemaVersion ?? '?'} · ${pragmasOk ? 'FK ON / WAL' : 'Periksa PRAGMA'}` }),
+        icon('chevronDown', 'sm')
+      ),
+      el('div', { className: 'reflection-body' },
+        statusRow('Status aplikasi', schemaReady ? 'Siap' : 'Perlu migrasi', schemaReady ? 'status-ok' : 'status-warn'),
+        statusRow('Database lokal', 'SQLite aktif', 'status-ok'),
+        statusRow('Domain aktif', `${status.domainActive}/${status.domainTotal}`, 'status-ok'),
+        statusRow('Mode jaringan', ctx.networkLabel, 'status-muted')
+      )
+    );
+
+    const bento = el('div', { className: 'today-bento' },
+      el('div', { className: 'today-left' }, focusCard, reflectionCard),
+      el('div', { className: 'today-right' }, scheduleCard, weekCard, finHealthCard)
+    );
+
+    container.append(header, captureForm, bento, sysDetails);
+  }
+
+  await renderDashboard();
 }

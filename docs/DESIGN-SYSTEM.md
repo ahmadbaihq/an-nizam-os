@@ -16,28 +16,28 @@ Komponen UI bersama: [src/ui/components.js](../src/ui/components.js)
 
 Dikelola oleh [src/core/theme.js](../src/core/theme.js) (tersimpan di `localStorage` kunci `an-nizam-theme-mode`, mendengarkan `prefers-color-scheme` saat mode `system`).
 
-| Peran Token | Light | Dark | Penggunaan |
+| Peran Token | Warm Light | Forest Dark | Penggunaan |
 | :--- | :--- | :--- | :--- |
-| `--bg` | `#f7f5f0` (Warm White) | `#0f1613` | Latar aplikasi |
-| `--surface` | `#ffffff` | `#17211d` | Panel, kartu, sidebar |
-| `--border` | `#e3ded4` | `#283630` | Garis pemisah tipis |
-| `--text` | `#1b2621` | `#eae7df` | Teks utama |
-| `--text-muted` | `#617068` | `#93a39b` | Metadata & teks bantu |
-| `--accent` | `#1f4e3d` (Forest Green) | `#5cb891` | Aksi utama & indikator aktif |
-| `--sage` | `#5c7a6c` (Sage) | `#8aa899` | Penanda netral & sekunder |
-| `--gold` / `--gold-line` | `#8c6d32` / `#bfa062` | `#d4b679` / `#b9995b` | Sorotan halus (dipakai hemat) |
+| `--bg` | `#f6f4ef` | `#0b1411` | Latar aplikasi |
+| `--surface` | `#ffffff` | `#121e19` | Panel utama |
+| `--surface-sage` | `#e6ece7` | `#1a2a23` | Slot fokus terisi & kartu Jadwal |
+| `--surface-sand` | `#f4efe4` | `#1a241f` | Strip hari pada 7 Hari ke Depan |
+| `--border` / `--border-dashed` | `#e3e0d8` / `#dcd7cc` | `#23352d` / `#2c4138` | Border halus & slot fokus kosong |
+| `--accent` | `#1f4f3c` | `#4aa881` | Forest green & hari aktif |
+| `--sage-btn` | `#6e917f` | `#4ca37c` | Tombol `Selesai` tenang |
+| `--gold` | `#9a7d42` | `#cfb070` | Angka fokus `1/2/3` & sorotan halus |
 
 ## 3. Struktur Navigasi (13 Modul → 4 Grup)
 
 | Grup | Modul |
 | :--- | :--- |
-| **Harian** | Dashboard, Inbox, Kalender, Catatan |
-| **Eksekusi** | Tugas, Proyek, Kegiatan |
-| **Kehidupan** | Target, Finansial, Kesehatan, Domain |
-| **Refleksi** | Review, Pengaturan |
+| **Utama** | Hari ini, Inbox, Tugas |
+| **Perencanaan** | Kalender, Catatan, Proyek, Aktivitas |
+| **Pilar Hidup** | Target, Keuangan, Kesehatan, Domain |
+| **Sistem** | Refleksi, Pengaturan |
 
-- **Desktop (> 768px):** sidebar tetap `248px` dengan 4 grup + kontrol tema `Terang / Gelap / Sistem` di bawah.
-- **Mobile (≤ 768px, diuji mulai `360px`):** header ringkas + navigasi bawah 5 slot (`Beranda`, `Inbox`, `Tugas`, `Kalender`, `Menu`). Tombol `Menu` membuka *bottom sheet* berisi seluruh 13 modul + kontrol tema (`Escape` / klik backdrop untuk menutup).
+- **Desktop (> 768px):** sidebar `224px` dengan brand `An-Nizam` + dot hijau, 4 grup, dan kontrol tema **`Light` / `Dark` / `System`** di bawah.
+- **Mobile (≤ 768px, `360px`+):** topbar `An-Nizam` + tanggal singkat, bottom nav 5 slot (`Hari ini`, `Inbox`, `Tugas`, `Aktivitas`, `Menu`), serta *bottom sheet* berisi semua modul + kontrol tema.
 
 ## 4. Komponen UI Bersama (`src/ui/components.js`)
 
