@@ -8,7 +8,8 @@ Komponen UI bersama: [src/ui/components.js](../src/ui/components.js)
 ## 1. Prinsip Visual
 
 - **Calm Minimal / Minimal Islamic Modern:** hangat, tenang, rapi, profesional, dan praktis—tanpa motif dekoratif berlebihan.
-- **Offline-first:** tipografi memakai sistem font lokal (`Segoe UI Variable` / `Inter` / `system-ui`), seluruh ikon adalah SVG lokal.
+- **Offline-first:** font **Inter** lokal (`.woff2` + `LICENSES.txt` di `src/assets/fonts/`) dan seluruh ikon adalah SVG lokal.
+- **Garis hari:** banner `#163a2b` menampilkan status jendela waktu sholat perkiraan (`Subuh / Dzuhur / Ashar / Maghrib / Isya`), tanggal Hijriah offline via `Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura')`, dan jadwal real pengguna yang dipetakan berdasarkan jam mulai.
 - **Clarity > Complexity:** form tambah disembunyikan di balik tombol `+ Tambah ...` (`collapsibleForm`), kecuali quick-capture satu baris di **Inbox**.
 - **Accessibility & Restrained Motion:** fokus terlihat (`:focus-visible`), `aria-current`, `aria-pressed`, `aria-expanded`, `role="progressbar"`, `role="status"`, dan `@media (prefers-reduced-motion: reduce)`.
 

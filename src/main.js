@@ -1,3 +1,4 @@
+import './assets/fonts/fonts.css';
 import './assets/tokens.css';
 import './assets/app.css';
 import { initializeDatabase, isTauriRuntime } from './core/database.js';
@@ -115,9 +116,9 @@ function formatShortToday() {
 function createThemeSegmented() {
   const wrap = el('div', { className: 'theme-segmented', role: 'group', 'aria-label': 'Pilih tema tampilan' });
   const options = [
-    { mode: 'light', label: 'Light' },
-    { mode: 'dark', label: 'Dark' },
-    { mode: 'system', label: 'System' }
+    { mode: 'light', label: 'Terang' },
+    { mode: 'dark', label: 'Gelap' },
+    { mode: 'system', label: 'Sistem' }
   ];
   const btns = [];
 
@@ -187,8 +188,7 @@ function buildShell() {
     'aside',
     { className: 'sidebar' },
     el('div', { className: 'brand' },
-      el('span', { className: 'brand-name', text: 'An-Nizam' }),
-      el('span', { className: 'brand-dot', 'aria-hidden': 'true' })
+      el('span', { className: 'brand-name', text: 'An-Nizam' })
     ),
     navGroupsWrap,
     el('div', { className: 'sidebar-footer' }, createThemeSegmented())
