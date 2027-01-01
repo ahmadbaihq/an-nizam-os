@@ -1,25 +1,74 @@
 import initialSchemaSql from '../../database/migrations/001_initial_schema.sql?raw';
+import m1CoreSql from '../../database/migrations/002_m1_core.sql?raw';
 import { splitSqlStatements } from './sql-utils.js';
 
-export const LATEST_SCHEMA_VERSION = 1;
+export const LATEST_SCHEMA_VERSION = 2;
 
-export const migrations = [
+export const V2_TASK_EXTRA_COLUMNS = [
   {
-    version: 1,
-    name: 'initial_schema',
-    statements: splitSqlStatements(initialSchemaSql)
+    name: 'project_id',
+    definition: 'TEXT REFERENCES projects(id) ON DELETE SET NULL'
+  },
+  {
+    name: 'next_action',
+    definition: 'TEXT'
+  },
+  {
+    name: 'estimated_minutes',
+    definition: 'INTEGER CHECK (estimated_minutes IS NULL OR estimated_minutes >= 0)'
+  },
+  {
+    name: 'blocker_note',
+    definition: 'TEXT'
   }
 ];
+
+export const V2_POST_COLUMN_INDEXES = [
+  'CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id)'
+];
+
+export function buildMigrations(sqlV1, sqlV2) {
+  return [
+    {
+      version: 1,
+      name: 'initial_schema',
+      statements: splitSqlStatements(sqlV1)
+    },
+    {
+      version: 2,
+      name: 'm1_core',
+      statements: splitSqlStatements(sqlV2),
+      extraColumns: [
+        {
+          table: 'tasks',
+          columns: V2_TASK_EXTRA_COLUMNS
+        }
+      ],
+      postStatements: V2_POST_COLUMN_INDEXES
+    }
+  ];
+}
+
+export const migrations = buildMigrations(initialSchemaSql, m1CoreSql);
+
+async function ensureColumns(db, tableName, columns) {
+  const rows = await db.select(`PRAGMA table_info(${tableName})`);
+  const existing = new Set(rows.map((row) => row.name));
+  for (const col of columns) {
+    if (!existing.has(col.name)) {
+      await db.execute(`ALTER TABLE ${tableName} ADD COLUMN ${col.name} ${col.definition}`);
+    }
+  }
+}
 
 /**
  * Applies versioned migrations using idempotent SQL statements.
  *
- * NOTE: `@tauri-apps/plugin-sql` runs queries against a connection pool, so
- * multi-statement BEGIN/COMMIT transactions from JS are not guaranteed to stay
- * on a single connection. Every M0 statement is idempotent (CREATE IF NOT EXISTS
- * / INSERT OR IGNORE), so an interrupted run can safely retry on next launch.
- * Before M1 introduces complex destructive migrations, move migration execution
- * to Rust (`tauri_plugin_sql::Builder::add_migrations`).
+ * NOTE: `@tauri-apps/plugin-sql` uses a connection pool, so JS-side multi-statement
+ * BEGIN/COMMIT transactions are not guaranteed to run on a single connection.
+ * Every statement and column addition here is idempotent so an interrupted run
+ * can safely retry on next launch. Moving migrations + PRAGMAs to Rust
+ * (`tauri_plugin_sql::Builder::add_migrations`) is planned for M6 stabilization.
  */
 export async function runMigrations(db, migrationList = migrations) {
   await db.execute(`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -38,6 +87,19 @@ export async function runMigrations(db, migrationList = migrations) {
     for (const statement of migration.statements) {
       await db.execute(statement);
     }
+
+    if (migration.extraColumns) {
+      for (const spec of migration.extraColumns) {
+        await ensureColumns(db, spec.table, spec.columns);
+      }
+    }
+
+    if (migration.postStatements) {
+      for (const statement of migration.postStatements) {
+        await db.execute(statement);
+      }
+    }
+
     await db.execute(
       'INSERT INTO schema_migrations (version, name) VALUES ($1, $2)',
       [migration.version, migration.name]

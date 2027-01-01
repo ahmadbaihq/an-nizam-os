@@ -27,20 +27,26 @@ export async function verifyFoundation(db) {
   const domainRows = await db.select(
     'SELECT COUNT(*) AS total, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active FROM domains'
   );
+  const inboxRows = await db.select(
+    'SELECT COUNT(*) AS pending FROM inbox_items WHERE processed_at IS NULL'
+  );
+  const taskRows = await db.select(
+    "SELECT COUNT(*) AS active FROM tasks WHERE status NOT IN ('done', 'archived')"
+  );
+  const projectRows = await db.select(
+    "SELECT COUNT(*) AS active FROM projects WHERE status = 'active'"
+  );
   const fkRows = await db.select('PRAGMA foreign_keys');
   const jmRows = await db.select('PRAGMA journal_mode');
 
-  const foreignKeys = Number(fkRows[0]?.foreign_keys ?? 0) === 1;
-  const journalMode = String(jmRows[0]?.journal_mode ?? 'unknown').toLowerCase();
-  const domainTotal = Number(domainRows[0]?.total ?? 0);
-  const domainActive = Number(domainRows[0]?.active ?? 0);
-  const schemaVersion = migrationRows[0]?.version ?? null;
-
   return {
-    schemaVersion,
-    domainTotal,
-    domainActive,
-    foreignKeys,
-    journalMode
+    schemaVersion: migrationRows[0]?.version ?? null,
+    domainTotal: Number(domainRows[0]?.total ?? 0),
+    domainActive: Number(domainRows[0]?.active ?? 0),
+    inboxPending: Number(inboxRows[0]?.pending ?? 0),
+    tasksActive: Number(taskRows[0]?.active ?? 0),
+    projectsActive: Number(projectRows[0]?.active ?? 0),
+    foreignKeys: Number(fkRows[0]?.foreign_keys ?? 0) === 1,
+    journalMode: String(jmRows[0]?.journal_mode ?? 'unknown').toLowerCase()
   };
 }

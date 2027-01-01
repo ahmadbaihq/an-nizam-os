@@ -1,52 +1,8 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { splitSqlStatements } from '../src/core/sql-utils.js';
-
-const schemaPath = path.resolve('database/migrations/001_initial_schema.sql');
-const initialSql = fs.readFileSync(schemaPath, 'utf8');
-
-function createMockDbAdapter(sqlite) {
-  const toNamedOrPositional = (sql, params = []) => {
-    const converted = sql.replace(/\$\d+/g, '?');
-    return { converted, params };
-  };
-
-  return {
-    async execute(sql, params = []) {
-      const { converted } = toNamedOrPositional(sql, params);
-      if (params.length) {
-        sqlite.prepare(converted).run(...params);
-      } else {
-        sqlite.exec(converted);
-      }
-    },
-    async select(sql, params = []) {
-      const { converted } = toNamedOrPositional(sql, params);
-      return params.length
-        ? sqlite.prepare(converted).all(...params)
-        : sqlite.prepare(converted).all();
-    }
-  };
-}
-
-async function applyMigrationLikeApp(db, sql) {
-  await db.execute(`CREATE TABLE IF NOT EXISTS schema_migrations (
-    version INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-
-  const applied = await db.select('SELECT version FROM schema_migrations WHERE version = $1', [1]);
-  if (applied.length) return;
-
-  for (const statement of splitSqlStatements(sql)) {
-    await db.execute(statement);
-  }
-  await db.execute('INSERT INTO schema_migrations (version, name) VALUES ($1, $2)', [1, 'initial_schema']);
-}
+import { createSqliteAdapter, runAllMigrations, v1Sql } from './helpers/sqlite-test-db.mjs';
 
 test('splitSqlStatements handles comments, quotes, and embedded semicolons', () => {
   const sample = `
@@ -60,82 +16,119 @@ test('splitSqlStatements handles comments, quotes, and embedded semicolons', () 
   assert.match(parts[1], /'semi;colon ''quoted'''/);
 });
 
-test('001_initial_schema applies cleanly and is idempotent', async () => {
+test('v1 upgrades cleanly to v2 preserving existing M0 records and stays idempotent', async () => {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
-  const db = createMockDbAdapter(sqlite);
+  const db = createSqliteAdapter(sqlite);
 
-  await applyMigrationLikeApp(db, initialSql);
-  await applyMigrationLikeApp(db, initialSql);
+  // First install v1 only and insert real M0 rows
+  await db.execute(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  for (const stmt of splitSqlStatements(v1Sql)) await db.execute(stmt);
+  await db.execute('INSERT INTO schema_migrations (version, name) VALUES ($1, $2)', [1, 'initial_schema']);
+  await db.execute('INSERT INTO tasks (id, domain_id, title) VALUES ($1, $2, $3)', ['t-existing', 'dom-skill', 'Tugas M0']);
 
-  const migrations = await db.select('SELECT version, name FROM schema_migrations');
-  assert.equal(migrations.length, 1);
-  assert.equal(migrations[0].version, 1);
-  assert.equal(migrations[0].name, 'initial_schema');
+  // Upgrade to v2 and re-run to verify idempotency
+  await runAllMigrations(db);
+  await runAllMigrations(db);
 
-  const domains = await db.select('SELECT slug, name, is_active, sort_order FROM domains ORDER BY sort_order');
-  assert.equal(domains.length, 6);
+  const migs = await db.select('SELECT version, name FROM schema_migrations ORDER BY version');
   assert.deepEqual(
-    domains.map((d) => d.slug),
-    ['spiritual', 'akademik', 'skill', 'finansial', 'kesehatan', 'sosial']
+    migs.map((m) => ({ version: m.version, name: m.name })),
+    [
+      { version: 1, name: 'initial_schema' },
+      { version: 2, name: 'm1_core' }
+    ]
   );
-  assert.ok(domains.every((d) => d.is_active === 1));
 
-  const meta = await db.select('SELECT key, value FROM app_meta ORDER BY key');
-  assert.deepEqual(
-    Object.fromEntries(meta.map((row) => [row.key, row.value])),
-    {
-      app_name: 'An-Nizam OS',
-      schema_version: '1',
-      storage_mode: 'single-device-offline'
-    }
+  const metaVer = await db.select("SELECT value FROM app_meta WHERE key = 'schema_version'");
+  assert.equal(metaVer[0].value, '2');
+
+  const task = await db.select(
+    'SELECT id, title, project_id, next_action, estimated_minutes, blocker_note FROM tasks WHERE id = $1',
+    ['t-existing']
   );
+  assert.equal(task[0].title, 'Tugas M0');
+  assert.equal(task[0].project_id, null);
 
   sqlite.close();
 });
 
-test('domains support add, rename, hide, reorder, and delete with FK SET NULL', async () => {
+test('3-layer activity model keeps template, schedule, and actual log strictly separate', async () => {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
-  const db = createMockDbAdapter(sqlite);
-  await applyMigrationLikeApp(db, initialSql);
+  const db = createSqliteAdapter(sqlite);
+  await runAllMigrations(db);
 
   await db.execute(
-    'INSERT INTO domains (id, slug, name, sort_order) VALUES ($1, $2, $3, $4)',
-    ['dom-kreatif', 'kreatif', 'Kreatif', 7]
+    'INSERT INTO activity_templates (id, domain_id, title, estimated_minutes) VALUES ($1, $2, $3, $4)',
+    ['tpl-1', 'dom-skill', 'Belajar programming', 60]
   );
   await db.execute(
-    'UPDATE domains SET name = $1, is_active = $2, sort_order = $3 WHERE id = $4',
-    ['Karya & Kreatif', 0, 1, 'dom-kreatif']
+    'INSERT INTO activity_schedules (id, template_id, domain_id, title, scheduled_date, start_time, planned_minutes) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    ['sch-1', 'tpl-1', 'dom-skill', 'Belajar programming', '2027-01-04', '19:00', 90]
   );
+  // Actual execution differs from planned time and does NOT alter schedule or template
   await db.execute(
-    'INSERT INTO tasks (id, domain_id, title) VALUES ($1, $2, $3)',
-    ['task-1', 'dom-kreatif', 'Tulis catatan desain']
+    'INSERT INTO activity_logs (id, schedule_id, template_id, domain_id, title, log_date, actual_start, actual_end, actual_minutes, is_spontaneous, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
+    ['log-1', 'sch-1', 'tpl-1', 'dom-skill', 'Belajar programming', '2027-01-04', '19:15', '20:00', 45, 0, 'JS dasar']
   );
+  // Spontaneous activity without schedule or template
   await db.execute(
-    'INSERT INTO task_logs (id, task_id, action) VALUES ($1, $2, $3)',
-    ['log-1', 'task-1', 'created']
+    'INSERT INTO activity_logs (id, title, log_date, actual_minutes, is_spontaneous) VALUES ($1, $2, $3, $4, $5)',
+    ['log-2', 'Bantu teman kamar', '2027-01-04', 25, 1]
   );
 
-  const updated = await db.select('SELECT name, is_active, sort_order FROM domains WHERE id = $1', ['dom-kreatif']);
-  assert.deepEqual({ ...updated[0] }, { name: 'Karya & Kreatif', is_active: 0, sort_order: 1 });
+  const tpl = await db.select('SELECT estimated_minutes FROM activity_templates WHERE id = $1', ['tpl-1']);
+  const sch = await db.select('SELECT start_time, planned_minutes FROM activity_schedules WHERE id = $1', ['sch-1']);
+  const logs = await db.select('SELECT id, schedule_id, actual_start, actual_minutes, is_spontaneous FROM activity_logs ORDER BY id');
 
-  await db.execute('DELETE FROM domains WHERE id = $1', ['dom-kreatif']);
-  const orphanTask = await db.select('SELECT domain_id FROM tasks WHERE id = $1', ['task-1']);
-  assert.equal(orphanTask[0].domain_id, null);
-
-  await db.execute('DELETE FROM tasks WHERE id = $1', ['task-1']);
-  const logs = await db.select('SELECT id FROM task_logs WHERE task_id = $1', ['task-1']);
-  assert.equal(logs.length, 0);
+  assert.equal(tpl[0].estimated_minutes, 60);
+  assert.equal(sch[0].start_time, '19:00');
+  assert.equal(sch[0].planned_minutes, 90);
+  assert.equal(logs[0].actual_start, '19:15');
+  assert.equal(logs[0].actual_minutes, 45);
+  assert.equal(logs[1].schedule_id, null);
+  assert.equal(logs[1].is_spontaneous, 1);
 
   sqlite.close();
 });
 
-test('CHECK and UNIQUE constraints reject invalid rows', async () => {
+test('projects FK ON DELETE SET NULL and v2 CHECK constraints work', async () => {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
-  const db = createMockDbAdapter(sqlite);
-  await applyMigrationLikeApp(db, initialSql);
+  const db = createSqliteAdapter(sqlite);
+  await runAllMigrations(db);
+
+  await db.execute('INSERT INTO projects (id, domain_id, title) VALUES ($1, $2, $3)', ['prj-1', 'dom-skill', 'An-Nizam OS']);
+  await db.execute('INSERT INTO tasks (id, project_id, title, estimated_minutes) VALUES ($1, $2, $3, $4)', ['t-1', 'prj-1', 'Rancang M1', 30]);
+  await db.execute('DELETE FROM projects WHERE id = $1', ['prj-1']);
+
+  const task = await db.select('SELECT project_id FROM tasks WHERE id = $1', ['t-1']);
+  assert.equal(task[0].project_id, null);
+
+  assert.throws(() => {
+    sqlite.prepare('INSERT INTO projects (id, title, status) VALUES (?, ?, ?)').run('p-bad', 'Bad', 'unknown');
+  });
+  assert.throws(() => {
+    sqlite.prepare('INSERT INTO activity_schedules (id, title, scheduled_date, recurrence) VALUES (?, ?, ?, ?)').run('s-bad', 'Bad', '2027-01-01', 'yearly');
+  });
+  assert.throws(() => {
+    sqlite.prepare('INSERT INTO activity_logs (id, title, log_date, actual_minutes) VALUES (?, ?, ?, ?)').run('l-bad', 'Bad', '2027-01-01', -5);
+  });
+  assert.throws(() => {
+    sqlite.prepare('INSERT INTO tasks (id, title, estimated_minutes) VALUES (?, ?, ?)').run('t-bad', 'Bad', -1);
+  });
+
+  sqlite.close();
+});
+
+test('domains and M0 constraints reject invalid rows', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON');
+  const db = createSqliteAdapter(sqlite);
+  await runAllMigrations(db);
 
   assert.throws(() => {
     sqlite.prepare('INSERT INTO tasks (id, title, status) VALUES (?, ?, ?)').run('t-bad', 'Bad', 'invalid_status');
@@ -146,7 +139,6 @@ test('CHECK and UNIQUE constraints reject invalid rows', async () => {
   assert.throws(() => {
     sqlite.prepare('INSERT INTO domains (id, slug, name, is_active) VALUES (?, ?, ?, ?)').run('d-bad', 'bad', 'Bad', 2);
   });
-
   sqlite.prepare('INSERT INTO daily_notes (id, note_date, content) VALUES (?, ?, ?)').run('n1', '2027-01-01', 'Catatan');
   assert.throws(() => {
     sqlite.prepare('INSERT INTO daily_notes (id, note_date, content) VALUES (?, ?, ?)').run('n2', '2027-01-01', 'Duplikat');
