@@ -222,3 +222,120 @@ test('task repository handles v2 fields, logs, completed_at toggle, filters, and
 
   sqlite.close();
 });
+
+import {
+  computeDurationMinutes,
+  createActivityLog,
+  createScheduleFromTemplate,
+  createTemplate,
+  deleteSchedule,
+  deleteTemplate,
+  listActivityLogs,
+  listSchedules,
+  listTemplates,
+  logActualFromSchedule,
+  setScheduleStatus,
+  setTemplateActive,
+  updateActivityLog,
+  updateSchedule,
+  updateTemplate
+} from '../src/core/repositories/activities.js';
+
+test('computeDurationMinutes calculates HH:MM differences safely', () => {
+  assert.equal(computeDurationMinutes('19:15', '20:00'), 45);
+  assert.equal(computeDurationMinutes('08:00', '08:00'), 0);
+  assert.equal(computeDurationMinutes('21:00', '20:00'), null);
+  assert.equal(computeDurationMinutes('', '20:00'), null);
+});
+
+test('activities repository keeps templates, schedules, and actual logs strictly independent', async () => {
+  const { sqlite, db } = await setupDb();
+
+  await assert.rejects(() => createTemplate(db, { title: '' }));
+  await assert.rejects(() => createActivityLog(db, { title: 'Bad time', logDate: '2027-01-04', actualStart: '25:00' }));
+
+  // Layer 1: Template
+  const tpl = await createTemplate(db, {
+    title: 'Belajar programming',
+    domainId: 'dom-skill',
+    estimatedMinutes: 60,
+    description: 'Fokus dokumentasi'
+  });
+  assert.equal(tpl.is_active, 1);
+
+  // Layer 2: Schedule created from template with overridden time/duration
+  const sch = await createScheduleFromTemplate(db, tpl.id, {
+    scheduledDate: '2027-01-04',
+    startTime: '19:00',
+    plannedMinutes: 90,
+    recurrence: 'weekly'
+  });
+  await updateSchedule(db, sch.id, {
+    domainId: 'dom-skill',
+    title: 'Belajar Rust dasar',
+    scheduledDate: '2027-01-04',
+    startTime: '19:00',
+    plannedMinutes: 90,
+    recurrence: 'weekly',
+    status: 'planned',
+    notes: 'Sesi Senin'
+  });
+  // Template MUST remain unchanged
+  const tplCheck = await listTemplates(db);
+  assert.equal(tplCheck[0].title, 'Belajar programming');
+  assert.equal(tplCheck[0].estimated_minutes, 60);
+
+  // Layer 3: Actual log from schedule (different time & auto-calculated duration)
+  const log = await logActualFromSchedule(db, sch.id, {
+    actualStart: '19:15',
+    actualEnd: '20:00',
+    notes: 'Belajar ownership'
+  });
+  assert.equal(log.actual_minutes, 45);
+  assert.equal(log.is_spontaneous, 0);
+  assert.equal(log.planned_start, '19:00');
+  assert.equal(log.planned_minutes, 90);
+
+  // Schedule MUST remain unchanged after logging actual execution
+  const schCheck = await listSchedules(db, { date: '2027-01-04' });
+  assert.equal(schCheck[0].start_time, '19:00');
+  assert.equal(schCheck[0].planned_minutes, 90);
+  assert.equal(schCheck[0].log_count, 1);
+
+  await setScheduleStatus(db, sch.id, 'postponed');
+  await updateTemplate(db, tpl.id, { title: 'Belajar sistem', domainId: 'dom-skill', estimatedMinutes: 75, description: '' });
+  await setTemplateActive(db, tpl.id, false);
+  assert.equal((await listTemplates(db, { includeHidden: false })).length, 0);
+
+  // Spontaneous log without schedule or template
+  const spont = await createActivityLog(db, {
+    title: 'Membantu teman kamar',
+    domainId: 'dom-sosial',
+    logDate: '2027-01-04',
+    actualMinutes: 25,
+    isSpontaneous: true,
+    notes: 'Merapikan rak buku'
+  });
+  assert.equal(spont.schedule_id, null);
+  assert.equal(spont.is_spontaneous, 1);
+
+  await updateActivityLog(db, spont.id, {
+    domainId: 'dom-sosial',
+    title: 'Membantu teman kamar',
+    logDate: '2027-01-04',
+    actualStart: '21:00',
+    actualEnd: '21:30',
+    actualMinutes: '',
+    notes: 'Selesai rapi'
+  });
+  const spontRows = await listActivityLogs(db, { type: 'spontaneous' });
+  assert.equal(spontRows[0].actual_minutes, 30);
+
+  // Deleting template & schedule must keep actual logs intact (ON DELETE SET NULL)
+  await deleteSchedule(db, sch.id);
+  await deleteTemplate(db, tpl.id);
+  const allLogs = await listActivityLogs(db);
+  assert.equal(allLogs.length, 2);
+
+  sqlite.close();
+});

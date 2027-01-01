@@ -2,6 +2,7 @@ import './assets/app.css';
 import { initializeDatabase, isTauriRuntime } from './core/database.js';
 import { clear, el } from './core/dom.js';
 import { applyTheme, getInitialTheme, toggleTheme } from './core/theme.js';
+import { renderActivitiesView } from './modules/activities-view.js';
 import { renderDomainsView } from './modules/domains-view.js';
 import { renderInboxView } from './modules/inbox-view.js';
 import { renderOverview } from './modules/overview.js';
@@ -13,17 +14,9 @@ const NAV_ITEMS = [
   { id: 'inbox', label: 'Inbox' },
   { id: 'tasks', label: 'Tugas' },
   { id: 'projects', label: 'Proyek' },
-  { id: 'activities', label: 'Kegiatan', tag: 'M1.4' },
+  { id: 'activities', label: 'Kegiatan' },
   { id: 'domains', label: 'Domain' }
 ];
-
-const UPCOMING_INFO = {
-  activities: {
-    eyebrow: 'TAHAP M1.4',
-    title: 'Kegiatan (3 Lapisan)',
-    description: 'Modul Kegiatan akan memisahkan Template kegiatan, Jadwal rencana, dan Aktivitas aktual/spontan. Ketiga tabelnya sudah siap di skema v2.'
-  }
-};
 
 const appRoot = document.getElementById('app');
 
@@ -73,7 +66,7 @@ function buildShell() {
     { className: 'mobile-topbar' },
     el('div', {},
       el('div', { className: 'brand-name', text: 'An-Nizam OS' }),
-      el('div', { className: 'brand-sub', text: 'Offline · M1.2' })
+      el('div', { className: 'brand-sub', text: 'Offline · M1' })
     ),
     makeThemeButton('theme-btn-mobile')
   );
@@ -150,32 +143,14 @@ async function renderCurrentRoute() {
     await renderProjectsView(mainEl, ctx);
     return;
   }
+  if (state.route === 'activities') {
+    await renderActivitiesView(mainEl, ctx, state.routeParams);
+    return;
+  }
   if (state.route === 'domains') {
     await renderDomainsView(mainEl, ctx);
     return;
   }
-
-  const info = UPCOMING_INFO[state.route];
-  clear(mainEl);
-  mainEl.append(
-    el('header', { className: 'page-header' },
-      el('p', { className: 'eyebrow', text: info.eyebrow }),
-      el('h1', { text: info.title }),
-      el('p', { className: 'muted', text: info.description })
-    ),
-    el('section', { className: 'panel mt-lg' },
-      el('p', {
-        className: 'muted small',
-        text: 'Tidak ada data contoh bawaan yang dipaksakan. Semua isi sistem akan ditentukan sendiri oleh pengguna.'
-      }),
-      el('button', {
-        type: 'button',
-        className: 'btn btn-secondary mt-sm',
-        text: 'Kembali ke Ringkasan',
-        onClick: () => navigate('overview')
-      })
-    )
-  );
 }
 
 function navigate(route, params = {}) {
