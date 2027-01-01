@@ -30,7 +30,7 @@ function normalizeDate(dateStr) {
   return clean;
 }
 
-export async function listProjects(db, { status = 'active', domainId = '' } = {}) {
+export async function listProjects(db, { status = 'active', domainId = '', goalId = '' } = {}) {
   const conditions = [];
   const params = [];
 
@@ -42,6 +42,10 @@ export async function listProjects(db, { status = 'active', domainId = '' } = {}
     params.push(domainId);
     conditions.push(`p.domain_id = $${params.length}`);
   }
+  if (goalId) {
+    params.push(goalId);
+    conditions.push(`p.goal_id = $${params.length}`);
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = await db.select(
@@ -49,6 +53,8 @@ export async function listProjects(db, { status = 'active', domainId = '' } = {}
        p.id,
        p.domain_id,
        d.name AS domain_name,
+       p.goal_id,
+       g.title AS goal_title,
        p.title,
        p.description,
        p.status,
@@ -59,6 +65,7 @@ export async function listProjects(db, { status = 'active', domainId = '' } = {}
        SUM(CASE WHEN t.status = 'done' THEN 1 ELSE 0 END) AS done_tasks
      FROM projects p
      LEFT JOIN domains d ON d.id = p.domain_id
+     LEFT JOIN goals g ON g.id = p.goal_id
      LEFT JOIN tasks t ON t.project_id = p.id AND t.status != 'archived'
      ${where}
      GROUP BY p.id
@@ -83,12 +90,13 @@ export async function createProject(db, payload) {
   const status = normalizeStatus(payload.status);
   const deadline = normalizeDate(payload.deadline);
   const domainId = payload.domainId || null;
+  const goalId = payload.goalId || null;
   const id = createId('prj');
 
   await db.execute(
-    `INSERT INTO projects (id, domain_id, title, description, status, deadline)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [id, domainId, title, description, status, deadline]
+    `INSERT INTO projects (id, domain_id, goal_id, title, description, status, deadline)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [id, domainId, goalId, title, description, status, deadline]
   );
 
   const created = await listProjects(db, { status: 'all' });
@@ -101,12 +109,13 @@ export async function updateProject(db, id, payload) {
   const status = normalizeStatus(payload.status);
   const deadline = normalizeDate(payload.deadline);
   const domainId = payload.domainId || null;
+  const goalId = payload.goalId || null;
 
   await db.execute(
     `UPDATE projects
-     SET domain_id = $1, title = $2, description = $3, status = $4, deadline = $5, updated_at = CURRENT_TIMESTAMP
-     WHERE id = $6`,
-    [domainId, title, description, status, deadline, id]
+     SET domain_id = $1, goal_id = $2, title = $3, description = $4, status = $5, deadline = $6, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $7`,
+    [domainId, goalId, title, description, status, deadline, id]
   );
 
   const rows = await listProjects(db, { status: 'all' });

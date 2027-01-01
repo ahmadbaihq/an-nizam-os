@@ -1,5 +1,6 @@
 import { clear, el } from '../core/dom.js';
 import { listDomains } from '../core/repositories/domains.js';
+import { listGoals } from '../core/repositories/goals.js';
 import {
   createProject,
   deleteProject,
@@ -16,11 +17,12 @@ const STATUS_LABELS = {
   archived: 'Diarsipkan'
 };
 
-export async function renderProjectsView(container, ctx) {
+export async function renderProjectsView(container, ctx, params = {}) {
   clear(container);
 
   const state = {
     statusFilter: 'active',
+    goalFilter: params.goalId || '',
     editingId: null,
     confirmDeleteId: null,
     deleteTaskCount: 0
@@ -54,6 +56,7 @@ export async function renderProjectsView(container, ctx) {
     maxlength: '2000'
   });
   const domainSelect = el('select', { id: 'prj-domain', className: 'input' });
+  const goalSelect = el('select', { id: 'prj-goal', className: 'input' });
   const deadlineInput = el('input', { id: 'prj-deadline', type: 'date', className: 'input' });
 
   const addForm = el(
@@ -68,6 +71,7 @@ export async function renderProjectsView(container, ctx) {
             title: titleInput.value,
             description: descInput.value,
             domainId: domainSelect.value || null,
+            goalId: goalSelect.value || null,
             deadline: deadlineInput.value || null
           });
           titleInput.value = '';
@@ -91,6 +95,10 @@ export async function renderProjectsView(container, ctx) {
       el('div', { className: 'field' },
         el('label', { for: 'prj-domain', className: 'label', text: 'Domain' }),
         domainSelect
+      ),
+      el('div', { className: 'field' },
+        el('label', { for: 'prj-goal', className: 'label', text: 'Target (opsional)' }),
+        goalSelect
       ),
       el('div', { className: 'field' },
         el('label', { for: 'prj-deadline', className: 'label', text: 'Deadline' }),
@@ -152,21 +160,22 @@ export async function renderProjectsView(container, ctx) {
     return;
   }
 
-  function populateDomainSelect(selectEl, domains, selectedId = '') {
+  function populateSelect(selectEl, items, emptyLabel, selectedId = '', labelKey = 'name') {
     clear(selectEl);
-    selectEl.append(el('option', { value: '', text: 'Tanpa domain' }));
-    for (const d of domains) {
-      selectEl.append(el('option', { value: d.id, text: d.name, selected: d.id === selectedId }));
+    selectEl.append(el('option', { value: '', text: emptyLabel }));
+    for (const item of items) {
+      selectEl.append(el('option', { value: item.id, text: item[labelKey], selected: item.id === selectedId }));
     }
   }
 
   async function refreshList() {
-    const [domains, projects] = await Promise.all([
+    const [domains, goals, projects] = await Promise.all([
       listDomains(ctx.db, { includeHidden: false }),
-      listProjects(ctx.db, { status: state.statusFilter })
+      listGoals(ctx.db, { status: 'all' }),
+      listProjects(ctx.db, { status: state.statusFilter, goalId: state.goalFilter })
     ]);
-    const prevDomainVal = domainSelect.value;
-    populateDomainSelect(domainSelect, domains, prevDomainVal);
+    populateSelect(domainSelect, domains, 'Tanpa domain', domainSelect.value, 'name');
+    populateSelect(goalSelect, goals.filter((g) => g.status !== 'archived'), 'Tanpa target', state.goalFilter || goalSelect.value, 'title');
 
     clear(listWrap);
     if (!projects.length) {
@@ -180,7 +189,9 @@ export async function renderProjectsView(container, ctx) {
         const eDesc = el('textarea', { className: 'input textarea', rows: '2', maxlength: '2000' });
         eDesc.value = prj.description ?? '';
         const eDomain = el('select', { className: 'input' });
-        populateDomainSelect(eDomain, domains, prj.domain_id || '');
+        populateSelect(eDomain, domains, 'Tanpa domain', prj.domain_id || '', 'name');
+        const eGoal = el('select', { className: 'input' });
+        populateSelect(eGoal, goals, 'Tanpa target', prj.goal_id || '', 'title');
         const eDeadline = el('input', { type: 'date', className: 'input', value: prj.deadline ?? '' });
         const eStatus = el(
           'select',
@@ -201,6 +212,7 @@ export async function renderProjectsView(container, ctx) {
                   title: eTitle.value,
                   description: eDesc.value,
                   domainId: eDomain.value || null,
+                  goalId: eGoal.value || null,
                   deadline: eDeadline.value || null,
                   status: eStatus.value
                 });
@@ -212,7 +224,7 @@ export async function renderProjectsView(container, ctx) {
               }
             }
           },
-          el('div', { className: 'field-row' }, eTitle, eDomain, eDeadline, eStatus),
+          el('div', { className: 'field-row' }, eTitle, eDomain, eGoal, eDeadline, eStatus),
           eDesc,
           el('div', { className: 'item-actions' },
             el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Simpan' }),
@@ -255,6 +267,7 @@ export async function renderProjectsView(container, ctx) {
             el('h3', { className: 'item-title', text: prj.title }),
             el('span', { className: 'pill pill-ok', text: STATUS_LABELS[prj.status] || prj.status }),
             prj.domain_name ? el('span', { className: 'pill', text: prj.domain_name }) : null,
+            prj.goal_title ? el('span', { className: 'pill', text: `Target: ${prj.goal_title}` }) : null,
             prj.deadline ? el('span', { className: 'pill', text: `Target ${prj.deadline}` }) : null
           ),
           prj.description ? el('p', { className: 'item-desc', text: prj.description }) : null,

@@ -5,6 +5,9 @@ import { applyTheme, getInitialTheme, toggleTheme } from './core/theme.js';
 import { renderActivitiesView } from './modules/activities-view.js';
 import { renderCalendarView } from './modules/calendar-view.js';
 import { renderDomainsView } from './modules/domains-view.js';
+import { renderFinanceView } from './modules/finance-view.js';
+import { renderGoalsView } from './modules/goals-view.js';
+import { renderHealthView } from './modules/health-view.js';
 import { renderInboxView } from './modules/inbox-view.js';
 import { renderNotesView } from './modules/notes-view.js';
 import { renderOverview } from './modules/overview.js';
@@ -18,7 +21,10 @@ const NAV_ITEMS = [
   { id: 'projects', label: 'Proyek' },
   { id: 'activities', label: 'Kegiatan' },
   { id: 'calendar', label: 'Kalender' },
+  { id: 'goals', label: 'Target' },
   { id: 'notes', label: 'Catatan' },
+  { id: 'finance', label: 'Finansial' },
+  { id: 'health', label: 'Kesehatan' },
   { id: 'domains', label: 'Domain' }
 ];
 
@@ -70,7 +76,7 @@ function buildShell() {
     { className: 'mobile-topbar' },
     el('div', {},
       el('div', { className: 'brand-name', text: 'An-Nizam OS' }),
-      el('div', { className: 'brand-sub', text: 'Offline · M2' })
+      el('div', { className: 'brand-sub', text: 'Offline · M3' })
     ),
     makeThemeButton('theme-btn-mobile')
   );
@@ -144,7 +150,7 @@ async function renderCurrentRoute() {
     return;
   }
   if (state.route === 'projects') {
-    await renderProjectsView(mainEl, ctx);
+    await renderProjectsView(mainEl, ctx, state.routeParams);
     return;
   }
   if (state.route === 'activities') {
@@ -155,8 +161,20 @@ async function renderCurrentRoute() {
     await renderCalendarView(mainEl, ctx, state.routeParams);
     return;
   }
+  if (state.route === 'goals') {
+    await renderGoalsView(mainEl, ctx);
+    return;
+  }
   if (state.route === 'notes') {
     await renderNotesView(mainEl, ctx, state.routeParams);
+    return;
+  }
+  if (state.route === 'finance') {
+    await renderFinanceView(mainEl, ctx);
+    return;
+  }
+  if (state.route === 'health') {
+    await renderHealthView(mainEl, ctx);
     return;
   }
   if (state.route === 'domains') {

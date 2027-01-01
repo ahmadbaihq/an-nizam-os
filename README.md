@@ -12,13 +12,14 @@ Offline personal life management application for Windows and Android.
 - [Rencana Pengujian](docs/TEST-PLAN.md) — cakupan tes otomatis dan verifikasi runtime.
 - [Checklist M0](docs/M0_CHECKLIST.md) — status penerimaan fondasi M0.
 
-## Ruang Lingkup Saat Ini (M1 & M2 Selesai)
+## Ruang Lingkup Saat Ini (M1, M2 & M3 Selesai)
 - Shell lintas platform Tauri 2 (Windows & Android) dengan navigasi responsif (sidebar desktop, tab bawah mobile) dan **toggle Light / Dark mode**.
 - Frontend bersama HTML/CSS/JavaScript (Vite), tanpa CDN eksternal.
-- Skema SQLite lokal **v2** (`001_initial_schema.sql` + `002_m1_core.sql`): `domains`, `inbox_items`, `projects`, `tasks`, `task_logs`, `daily_notes`, serta 3 tabel kegiatan terpisah (`activity_templates`, `activity_schedules`, `activity_logs`).
+- Skema SQLite lokal **v3** (`001_initial_schema.sql`, `002_m1_core.sql`, `003_m3_life.sql`).
 - **M1:** Inbox, Tugas, Proyek, Kegiatan (3 lapisan terpisah: Template, Jadwal, Aktivitas Aktual & Spontan), dan Domain (dapat dikustomisasi penuh).
-- **M2:** Dashboard utama (prioritas maks. 3, jadwal hari ini, tugas mendatang 7 hari, proyek aktif, refleksi singkat), Kalender (Harian / Mingguan / Bulanan dengan ekspansi jadwal berulang in-memory dan pemisahan rencana vs aktual vs deadline), dan Catatan Harian.
-- Berikutnya: **M3** (Target/Goals, Finansial, Kesehatan), **M4** (Review reflektif), lalu *polish* desain akhir secara menyeluruh.
+- **M2:** Dashboard utama, Kalender (Harian / Mingguan / Bulanan), dan Catatan Harian.
+- **M3:** Target (`Target → Proyek → Tugas`), Finansial (kategori, transaksi Rupiah integer, saldo, anggaran bulanan, target tabungan), dan Kesehatan (tidur, olahraga, istirahat, kondisi diri — seluruh kolom opsional).
+- Berikutnya: **M4** (Review reflektif harian/mingguan/bulanan), lalu *polish* desain akhir menyeluruh.
 
 ## Prasyarat
 - Node.js LTS & npm (untuk frontend build dan tes otomatis).

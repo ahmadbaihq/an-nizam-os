@@ -261,6 +261,10 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.stat-value-sm {
+  font-size: 1.15rem;
+}
+
 .stat-label {
   font-size: 0.8rem;
   color: var(--text-muted);

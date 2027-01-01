@@ -1,8 +1,10 @@
 import initialSchemaSql from '../../database/migrations/001_initial_schema.sql?raw';
 import m1CoreSql from '../../database/migrations/002_m1_core.sql?raw';
+import m3LifeSql from '../../database/migrations/003_m3_life.sql?raw';
+import { ensureTableColumns } from './ids.js';
 import { splitSqlStatements } from './sql-utils.js';
 
-export const LATEST_SCHEMA_VERSION = 2;
+export const LATEST_SCHEMA_VERSION = 3;
 
 export const V2_TASK_EXTRA_COLUMNS = [
   {
@@ -27,7 +29,18 @@ export const V2_POST_COLUMN_INDEXES = [
   'CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id)'
 ];
 
-export function buildMigrations(sqlV1, sqlV2) {
+export const V3_PROJECT_EXTRA_COLUMNS = [
+  {
+    name: 'goal_id',
+    definition: 'TEXT REFERENCES goals(id) ON DELETE SET NULL'
+  }
+];
+
+export const V3_POST_COLUMN_INDEXES = [
+  'CREATE INDEX IF NOT EXISTS idx_projects_goal ON projects(goal_id)'
+];
+
+export function buildMigrations(sqlV1, sqlV2, sqlV3) {
   return [
     {
       version: 1,
@@ -38,28 +51,20 @@ export function buildMigrations(sqlV1, sqlV2) {
       version: 2,
       name: 'm1_core',
       statements: splitSqlStatements(sqlV2),
-      extraColumns: [
-        {
-          table: 'tasks',
-          columns: V2_TASK_EXTRA_COLUMNS
-        }
-      ],
+      extraColumns: [{ table: 'tasks', columns: V2_TASK_EXTRA_COLUMNS }],
       postStatements: V2_POST_COLUMN_INDEXES
+    },
+    {
+      version: 3,
+      name: 'm3_life',
+      statements: splitSqlStatements(sqlV3),
+      extraColumns: [{ table: 'projects', columns: V3_PROJECT_EXTRA_COLUMNS }],
+      postStatements: V3_POST_COLUMN_INDEXES
     }
   ];
 }
 
-export const migrations = buildMigrations(initialSchemaSql, m1CoreSql);
-
-async function ensureColumns(db, tableName, columns) {
-  const rows = await db.select(`PRAGMA table_info(${tableName})`);
-  const existing = new Set(rows.map((row) => row.name));
-  for (const col of columns) {
-    if (!existing.has(col.name)) {
-      await db.execute(`ALTER TABLE ${tableName} ADD COLUMN ${col.name} ${col.definition}`);
-    }
-  }
-}
+export const migrations = buildMigrations(initialSchemaSql, m1CoreSql, m3LifeSql);
 
 /**
  * Applies versioned migrations using idempotent SQL statements.
@@ -90,7 +95,7 @@ export async function runMigrations(db, migrationList = migrations) {
 
     if (migration.extraColumns) {
       for (const spec of migration.extraColumns) {
-        await ensureColumns(db, spec.table, spec.columns);
+        await ensureTableColumns(db, spec.table, spec.columns);
       }
     }
 
