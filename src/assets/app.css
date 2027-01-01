@@ -838,3 +838,31 @@ select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* M4: Reflective domain review grid */
+.domain-review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.domain-review-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.domain-review-cell.is-quiet {
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+@media (max-width: 720px) {
+  .domain-review-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

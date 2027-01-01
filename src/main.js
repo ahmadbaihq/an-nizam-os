@@ -12,6 +12,7 @@ import { renderInboxView } from './modules/inbox-view.js';
 import { renderNotesView } from './modules/notes-view.js';
 import { renderOverview } from './modules/overview.js';
 import { renderProjectsView } from './modules/projects-view.js';
+import { renderReviewsView } from './modules/reviews-view.js';
 import { renderTasksView } from './modules/tasks-view.js';
 
 const NAV_ITEMS = [
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { id: 'notes', label: 'Catatan' },
   { id: 'finance', label: 'Finansial' },
   { id: 'health', label: 'Kesehatan' },
+  { id: 'reviews', label: 'Review' },
   { id: 'domains', label: 'Domain' }
 ];
 
@@ -76,7 +78,7 @@ function buildShell() {
     { className: 'mobile-topbar' },
     el('div', {},
       el('div', { className: 'brand-name', text: 'An-Nizam OS' }),
-      el('div', { className: 'brand-sub', text: 'Offline · M3' })
+      el('div', { className: 'brand-sub', text: 'Offline · M4' })
     ),
     makeThemeButton('theme-btn-mobile')
   );
@@ -175,6 +177,10 @@ async function renderCurrentRoute() {
   }
   if (state.route === 'health') {
     await renderHealthView(mainEl, ctx);
+    return;
+  }
+  if (state.route === 'reviews') {
+    await renderReviewsView(mainEl, ctx);
     return;
   }
   if (state.route === 'domains') {

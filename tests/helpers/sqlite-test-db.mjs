@@ -7,6 +7,7 @@ import { splitSqlStatements } from '../../src/core/sql-utils.js';
 export const v1Sql = fs.readFileSync(path.resolve('database/migrations/001_initial_schema.sql'), 'utf8');
 export const v2Sql = fs.readFileSync(path.resolve('database/migrations/002_m1_core.sql'), 'utf8');
 export const v3Sql = fs.readFileSync(path.resolve('database/migrations/003_m3_life.sql'), 'utf8');
+export const v4Sql = fs.readFileSync(path.resolve('database/migrations/004_m4_reviews.sql'), 'utf8');
 
 export const V2_TASK_EXTRA_COLUMNS = [
   { name: 'project_id', definition: 'TEXT REFERENCES projects(id) ON DELETE SET NULL' },
@@ -55,7 +56,8 @@ export async function runAllMigrations(db) {
   const steps = [
     { version: 1, name: 'initial_schema', sql: v1Sql, extra: null, post: [] },
     { version: 2, name: 'm1_core', sql: v2Sql, extra: { table: 'tasks', columns: V2_TASK_EXTRA_COLUMNS }, post: V2_POST_INDEXES },
-    { version: 3, name: 'm3_life', sql: v3Sql, extra: { table: 'projects', columns: V3_PROJECT_EXTRA_COLUMNS }, post: V3_POST_INDEXES }
+    { version: 3, name: 'm3_life', sql: v3Sql, extra: { table: 'projects', columns: V3_PROJECT_EXTRA_COLUMNS }, post: V3_POST_INDEXES },
+    { version: 4, name: 'm4_reviews', sql: v4Sql, extra: null, post: [] }
   ];
 
   for (const step of steps) {

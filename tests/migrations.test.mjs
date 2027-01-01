@@ -39,12 +39,13 @@ test('v1 upgrades cleanly to v2 preserving existing M0 records and stays idempot
     [
       { version: 1, name: 'initial_schema' },
       { version: 2, name: 'm1_core' },
-      { version: 3, name: 'm3_life' }
+      { version: 3, name: 'm3_life' },
+      { version: 4, name: 'm4_reviews' }
     ]
   );
 
   const metaVer = await db.select("SELECT value FROM app_meta WHERE key = 'schema_version'");
-  assert.equal(metaVer[0].value, '3');
+  assert.equal(metaVer[0].value, '4');
 
   const task = await db.select(
     'SELECT id, title, project_id, next_action, estimated_minutes, blocker_note FROM tasks WHERE id = $1',

@@ -5,13 +5,14 @@ Sumber tunggal skema:
 - [001_initial_schema.sql](../database/migrations/001_initial_schema.sql) (v1 — M0 Foundation)
 - [002_m1_core.sql](../database/migrations/002_m1_core.sql) (v2 — M1 Core)
 - [003_m3_life.sql](../database/migrations/003_m3_life.sql) (v3 — M3 Life Management)
+- [004_m4_reviews.sql](../database/migrations/004_m4_reviews.sql) (v4 — M4 Reflection)
 
-## Skema Aktif — v3 (`schema_version = 3`)
+## Skema Aktif — v4 (`schema_version = 4`)
 
 | Tabel | Lapisan / Fungsi | Catatan Penting |
 | :--- | :--- | :--- |
 | `schema_migrations` | Riwayat migrasi yang sudah diterapkan | `version`, `name`, `applied_at` |
-| `app_meta` | Metadata aplikasi | `schema_version = '3'`, `app_name`, `storage_mode` |
+| `app_meta` | Metadata aplikasi | `schema_version = '4'`, `app_name`, `storage_mode` |
 | `domains` | Bidang kehidupan pengguna | 6 kategori awal; dapat dikustomisasi penuh (`is_active`, `sort_order`) |
 | `inbox_items` | Penangkap cepat ide/tugas sebelum diorganisasi | `processed_at` |
 | `goals` | Target jangka panjang | Terhubung ke `projects.goal_id` (`ON DELETE SET NULL`) |
@@ -27,7 +28,7 @@ Sumber tunggal skema:
 | `finance_budgets` | Anggaran bulanan per kategori | Unik `(category_id, month_key)` |
 | `finance_savings_goals` | Target tabungan | Status otomatis `achieved` saat `saved_amount >= target_amount` |
 | `health_logs` | Catatan tidur, olahraga, istirahat, kondisi | `log_date` unik; seluruh kolom opsional |
+| `reviews` | Review reflektif harian, mingguan, bulanan | Unik `(period_type, period_start)`; seluruh kolom teks opsional, tanpa skor |
 
-## Rancangan Tabel Mendatang
-
-- **M4 (Reflection):** `reviews` (review reflektif harian, mingguan, dan bulanan).
+## Status Skema
+Seluruh tabel inti M0–M4 sudah aktif di skema **v4**. Tahap berikutnya adalah **M5** (build Windows & Android), **M6** (stabilisasi, backup/restore aman, keamanan, migrasi sisi Rust), dan *polish* desain akhir.
