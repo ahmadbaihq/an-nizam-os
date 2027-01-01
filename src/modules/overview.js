@@ -7,26 +7,37 @@ import { listInboxItems } from '../core/repositories/inbox.js';
 import { getDailyNote, saveDailyNote } from '../core/repositories/notes.js';
 import { listProjects } from '../core/repositories/projects.js';
 import { listTasks, setTaskStatus } from '../core/repositories/tasks.js';
+import {
+  badge,
+  button,
+  domainBadge,
+  feedbackNode,
+  pageHeader,
+  progressBar,
+  sectionHeader,
+  showFeedback,
+  statCard,
+  statusRow
+} from '../ui/components.js';
 
 export async function renderOverview(container, ctx) {
   clear(container);
 
   const today = getTodayIsoDate();
-  const header = el(
-    'header',
-    { className: 'page-header' },
-    el('p', { className: 'eyebrow', text: formatLongDateId(today).toUpperCase() }),
-    el('h1', { text: 'Dashboard' }),
-    el('p', {
-      className: 'muted',
-      text: 'Gambaran tenang hari ini—fokus dulu pada yang penting, detail lain tersedia saat kamu membukanya.'
-    })
-  );
+  const header = pageHeader({
+    eyebrow: formatLongDateId(today),
+    title: 'Dashboard',
+    description: 'Gambaran tenang hari ini—fokus dulu pada yang penting, detail lain tersedia saat dibuka.',
+    actions: [
+      button({ label: 'Inbox', iconName: 'inbox', variant: 'secondary', size: 'sm', onClick: () => ctx.navigate('inbox') }),
+      button({ label: 'Kalender', iconName: 'calendar', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('calendar', { mode: 'day', date: today }) })
+    ]
+  });
   container.append(header);
 
   if (!ctx.db) {
     container.append(
-      el('section', { className: 'panel mt-lg' },
+      el('section', { className: 'panel' },
         statusRow('Status aplikasi', ctx.modeLabel, 'status-warn'),
         statusRow('Database lokal', 'Memerlukan runtime Tauri', 'status-muted'),
         statusRow('Mode jaringan', ctx.networkLabel, 'status-muted')
@@ -61,22 +72,18 @@ export async function renderOverview(container, ctx) {
   const schemaReady = status.schemaVersion === LATEST_SCHEMA_VERSION;
   const pragmasOk = status.foreignKeys && status.journalMode === 'wal';
 
-  // Summary strip
   const statsGrid = el(
     'section',
     { className: 'stats-grid', 'aria-label': 'Ringkasan hari ini' },
-    statCard('Jadwal hari ini', String(todaySchedules.length), () => ctx.navigate('calendar', { mode: 'day', date: today })),
-    statCard('Aktivitas tercatat', String(todayLogs.length), () => ctx.navigate('activities', { tab: 'logs' })),
-    statCard('Inbox menunggu', String(inboxPending.length), () => ctx.navigate('inbox')),
-    statCard('Proyek aktif', String(projects.length), () => ctx.navigate('projects'))
+    statCard({ label: 'Jadwal hari ini', value: String(todaySchedules.length), onClick: () => ctx.navigate('calendar', { mode: 'day', date: today }) }),
+    statCard({ label: 'Aktivitas tercatat', value: String(todayLogs.length), onClick: () => ctx.navigate('activities', { tab: 'logs' }) }),
+    statCard({ label: 'Inbox menunggu', value: String(inboxPending.length), onClick: () => ctx.navigate('inbox') }),
+    statCard({ label: 'Proyek aktif', value: String(projects.length), onClick: () => ctx.navigate('projects') })
   );
 
   // Priorities (max 3)
   const priorityPanel = el('section', { className: 'panel' },
-    el('div', { className: 'panel-head' },
-      el('h2', { className: 'panel-title', text: 'Prioritas utama (maks. 3)' }),
-      el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Semua Tugas', onClick: () => ctx.navigate('tasks') })
-    )
+    sectionHeader('Prioritas utama (maks. 3)', button({ label: 'Tugas', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('tasks') }))
   );
   if (!topPriorities.length) {
     priorityPanel.append(el('p', { className: 'muted small', text: 'Belum ada tugas berstatus Hari ini atau prioritas Tinggi.' }));
@@ -85,13 +92,18 @@ export async function renderOverview(container, ctx) {
       priorityPanel.append(
         el('div', { className: 'agenda-item dashboard-row' },
           el('div', { className: 'item-main' },
-            el('strong', { text: t.title }),
-            el('p', { className: 'item-meta', text: [t.domain_name, t.due_date ? `Target ${t.due_date}` : ''].filter(Boolean).join(' · ') || 'Tanpa domain' })
+            el('div', { className: 'item-title-row' },
+              el('strong', { text: t.title }),
+              t.priority === 'high' ? badge('Tinggi', 'gold') : null,
+              domainBadge(t.domain_name)
+            ),
+            t.due_date ? el('p', { className: 'item-meta', text: `Target ${t.due_date}` }) : null
           ),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-secondary btn-sm',
-            text: 'Selesai',
+          button({
+            label: 'Selesai',
+            iconName: 'check',
+            variant: 'secondary',
+            size: 'sm',
             onClick: async () => {
               await setTaskStatus(ctx.db, t.id, 'done');
               await renderOverview(container, ctx);
@@ -104,23 +116,20 @@ export async function renderOverview(container, ctx) {
 
   // Today's schedule
   const schedulePanel = el('section', { className: 'panel' },
-    el('div', { className: 'panel-head' },
-      el('h2', { className: 'panel-title', text: 'Jadwal hari ini' }),
-      el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Kalender', onClick: () => ctx.navigate('calendar', { mode: 'day', date: today }) })
-    )
+    sectionHeader('Jadwal hari ini', button({ label: 'Kegiatan', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('activities', { tab: 'schedules' }) }))
   );
   if (!todaySchedules.length) {
-    schedulePanel.append(el('p', { className: 'muted small', text: 'Tidak ada jadwal rencana hari ini. Kamu bisa menambahkan jadwal sesuai kebutuhan.' }));
+    schedulePanel.append(el('p', { className: 'muted small', text: 'Tidak ada jadwal rencana hari ini.' }));
   } else {
     for (const s of todaySchedules.slice(0, 5)) {
       schedulePanel.append(
         el('div', { className: 'agenda-item' },
           el('div', { className: 'item-title-row' },
             el('strong', { text: s.title }),
-            s.start_time ? el('span', { className: 'pill', text: s.start_time }) : null,
-            s.planned_minutes !== null ? el('span', { className: 'pill', text: `${s.planned_minutes} mnt` }) : null
-          ),
-          s.domain_name ? el('p', { className: 'item-meta', text: s.domain_name }) : null
+            s.start_time ? badge(s.start_time, 'ok') : null,
+            s.planned_minutes !== null ? badge(`${s.planned_minutes} mnt`) : null,
+            domainBadge(s.domain_name)
+          )
         )
       );
     }
@@ -128,10 +137,7 @@ export async function renderOverview(container, ctx) {
 
   // Upcoming tasks
   const upcomingPanel = el('section', { className: 'panel' },
-    el('div', { className: 'panel-head' },
-      el('h2', { className: 'panel-title', text: 'Tugas mendatang (7 hari)' }),
-      el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Buka Tugas', onClick: () => ctx.navigate('tasks') })
-    )
+    sectionHeader('Tugas mendatang (7 hari)', button({ label: 'Semua', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('tasks') }))
   );
   if (!upcomingTasks.length) {
     upcomingPanel.append(el('p', { className: 'muted small', text: 'Tidak ada deadline mendesak dalam 7 hari ke depan.' }));
@@ -142,7 +148,7 @@ export async function renderOverview(container, ctx) {
         el('div', { className: 'agenda-item' },
           el('div', { className: 'item-title-row' },
             el('strong', { text: t.title }),
-            el('span', { className: `pill ${overdue ? 'pill-warn' : ''}`, text: overdue ? `Lewat: ${t.due_date}` : t.due_date })
+            badge(overdue ? `Lewat · ${t.due_date}` : t.due_date, overdue ? 'danger' : 'gold')
           ),
           t.project_title ? el('p', { className: 'item-meta', text: t.project_title }) : null
         )
@@ -152,38 +158,35 @@ export async function renderOverview(container, ctx) {
 
   // Active projects
   const projectsPanel = el('section', { className: 'panel' },
-    el('div', { className: 'panel-head' },
-      el('h2', { className: 'panel-title', text: 'Proyek aktif' }),
-      el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Kelola Proyek', onClick: () => ctx.navigate('projects') })
-    )
+    sectionHeader('Proyek aktif', button({ label: 'Proyek', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('projects') }))
   );
   if (!projects.length) {
     projectsPanel.append(el('p', { className: 'muted small', text: 'Belum ada proyek aktif.' }));
   } else {
     for (const p of projects.slice(0, 4)) {
       projectsPanel.append(
-        el('div', { className: 'agenda-item dashboard-row' },
-          el('div', { className: 'item-main' },
-            el('strong', { text: p.title }),
-            el('p', { className: 'item-meta', text: p.total_tasks ? `${p.done_tasks}/${p.total_tasks} tugas selesai` : 'Belum ada tugas' })
+        el('div', { className: 'agenda-item' },
+          el('div', { className: 'dashboard-row' },
+            el('div', { className: 'item-title-row' },
+              el('strong', { text: p.title }),
+              domainBadge(p.domain_name)
+            ),
+            button({ label: 'Lihat', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('tasks', { projectId: p.id }) })
           ),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-ghost btn-sm',
-            text: 'Lihat',
-            onClick: () => ctx.navigate('tasks', { projectId: p.id })
-          })
+          p.total_tasks > 0
+            ? progressBar({ value: p.done_tasks, max: p.total_tasks, label: `${p.done_tasks}/${p.total_tasks} selesai` })
+            : el('p', { className: 'item-meta', text: 'Belum ada tugas terkait.' })
         )
       );
     }
   }
 
   // Quick reflection
-  const noteFeedback = el('p', { className: 'feedback', role: 'status', 'aria-live': 'polite' });
+  const noteFeedback = feedbackNode();
   const noteBox = el('textarea', {
     id: 'quick-reflection',
     className: 'input textarea',
-    rows: '3',
+    rows: '2',
     placeholder: 'Refleksi singkat hari ini (opsional)…'
   });
   noteBox.value = todayNote?.content ?? '';
@@ -196,30 +199,25 @@ export async function renderOverview(container, ctx) {
         e.preventDefault();
         try {
           await saveDailyNote(ctx.db, today, noteBox.value);
-          noteFeedback.textContent = 'Catatan hari ini tersimpan.';
-          noteFeedback.className = 'feedback feedback-ok';
+          showFeedback(noteFeedback, 'Refleksi tersimpan.', 'ok');
         } catch (err) {
-          noteFeedback.textContent = err.message;
-          noteFeedback.className = 'feedback feedback-error';
+          showFeedback(noteFeedback, err.message, 'error');
         }
       }
     },
-    el('div', { className: 'panel-head' },
-      el('h2', { className: 'panel-title', text: 'Refleksi singkat hari ini' }),
-      el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Buka Jurnal', onClick: () => ctx.navigate('notes', { date: today }) })
-    ),
-    el('label', { for: 'quick-reflection', className: 'label', text: 'Tulis seperlunya saja' }),
+    sectionHeader('Refleksi singkat hari ini', button({ label: 'Buka Catatan', variant: 'ghost', size: 'sm', onClick: () => ctx.navigate('notes', { date: today }) })),
+    el('label', { for: 'quick-reflection', className: 'sr-only', text: 'Refleksi singkat hari ini' }),
     noteBox,
     el('div', { className: 'form-actions' },
-      el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Simpan Refleksi' }),
+      button({ label: 'Simpan Refleksi', variant: 'primary', size: 'sm', type: 'submit' }),
       noteFeedback
     )
   );
 
-  // Collapsible system status
+  // Collapsible local system diagnostics
   const systemDetails = el(
     'details',
-    { className: 'panel mt-lg' },
+    { className: 'panel mt-md' },
     el('summary', { className: 'summary-toggle', text: `Status sistem lokal · SQLite v${status.schemaVersion ?? '?'} · ${pragmasOk ? 'FK ON / WAL' : 'Periksa PRAGMA'}` }),
     el('div', { className: 'mt-sm' },
       statusRow('Status aplikasi', schemaReady ? 'Siap' : 'Perlu migrasi', schemaReady ? 'status-ok' : 'status-warn'),
@@ -230,24 +228,6 @@ export async function renderOverview(container, ctx) {
     )
   );
 
-  const mainGrid = el('div', { className: 'dashboard-grid mt-lg' }, priorityPanel, schedulePanel, upcomingPanel, projectsPanel);
+  const mainGrid = el('div', { className: 'dashboard-grid mt-md' }, priorityPanel, schedulePanel, upcomingPanel, projectsPanel);
   container.append(statsGrid, mainGrid, reflectionPanel, systemDetails);
-}
-
-function statCard(label, value, onClick) {
-  return el(
-    'button',
-    { type: 'button', className: 'stat-card', onClick },
-    el('span', { className: 'stat-value', text: value }),
-    el('span', { className: 'stat-label', text: label })
-  );
-}
-
-function statusRow(label, value, tone) {
-  return el(
-    'div',
-    { className: 'status-row' },
-    el('span', { text: label }),
-    el('strong', { className: tone, text: value })
-  );
 }

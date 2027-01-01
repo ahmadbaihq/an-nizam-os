@@ -2,6 +2,15 @@ import { formatLongDateId } from '../core/calendar-utils.js';
 import { clear, el } from '../core/dom.js';
 import { getTodayIsoDate } from '../core/repositories/activities.js';
 import { deleteDailyNote, getDailyNote, listDailyNotes, saveDailyNote } from '../core/repositories/notes.js';
+import {
+  badge,
+  button,
+  confirmBar,
+  emptyState,
+  feedbackNode,
+  pageHeader,
+  showFeedback
+} from '../ui/components.js';
 
 const OPTIONAL_PROMPTS = [
   { label: '+ Yang berhasil', text: 'Yang berhasil hari ini:\n- ' },
@@ -18,18 +27,13 @@ export async function renderNotesView(container, ctx, params = {}) {
     confirmDelete: false
   };
 
-  const header = el(
-    'header',
-    { className: 'page-header' },
-    el('p', { className: 'eyebrow', text: 'JURNAL & REFLEKSI' }),
-    el('h1', { text: 'Catatan Harian' }),
-    el('p', {
-      className: 'muted',
-      text: 'Ruang bebas untuk mencatat pengalaman, ide, pembelajaran, atau refleksi. Tidak wajib diisi setiap hari.'
-    })
-  );
+  const header = pageHeader({
+    eyebrow: 'Jurnal & Refleksi',
+    title: 'Catatan Harian',
+    description: 'Ruang tenang untuk mencatat pengalaman, ide, pembelajaran, atau refleksi. Tidak wajib diisi setiap hari.'
+  });
 
-  const feedback = el('p', { className: 'feedback', role: 'status', 'aria-live': 'polite' });
+  const feedback = feedbackNode();
   const dateInput = el('input', {
     id: 'note-date',
     type: 'date',
@@ -49,12 +53,10 @@ export async function renderNotesView(container, ctx, params = {}) {
     className: 'input textarea note-editor',
     rows: '9',
     maxlength: '20000',
-    placeholder: 'Tulis catatan bebas atau refleksi singkat untuk hari ini…'
+    placeholder: 'Tulis catatan bebas atau refleksi singkat…'
   });
 
-  const promptRow = el(
-    'div',
-    { className: 'filter-bar mt-sm', 'aria-label': 'Pemicu refleksi opsional' },
+  const promptRow = el('div', { className: 'filter-bar mt-sm', 'aria-label': 'Pemicu refleksi opsional' },
     OPTIONAL_PROMPTS.map((p) =>
       el('button', {
         type: 'button',
@@ -70,33 +72,33 @@ export async function renderNotesView(container, ctx, params = {}) {
   );
 
   const deleteZone = el('div');
+  const confirmZone = el('div', { className: 'mt-sm' });
 
-  const editorPanel = el(
-    'form',
-    {
-      className: 'panel mt-lg',
-      onSubmit: async (e) => {
-        e.preventDefault();
-        if (!ctx.db) return;
-        try {
-          await saveDailyNote(ctx.db, state.selectedDate, textarea.value);
-          state.confirmDelete = false;
-          showFeedback(feedback, 'Catatan disimpan.', 'ok');
-          await refreshRecent();
-          renderDeleteControl();
-        } catch (err) {
-          showFeedback(feedback, err.message, 'error');
-        }
+  const editorPanel = el('form', {
+    className: 'panel',
+    onSubmit: async (e) => {
+      e.preventDefault();
+      if (!ctx.db) return;
+      try {
+        await saveDailyNote(ctx.db, state.selectedDate, textarea.value);
+        state.confirmDelete = false;
+        showFeedback(feedback, 'Catatan disimpan.', 'ok');
+        hasExisting = true;
+        renderDeleteControl();
+        await refreshRecent();
+      } catch (err) {
+        showFeedback(feedback, err.message, 'error');
       }
-    },
+    }
+  },
     el('div', { className: 'note-header-row' },
       dateHeading,
       el('div', { className: 'item-actions' },
         dateInput,
-        el('button', {
-          type: 'button',
-          className: 'btn btn-ghost btn-sm',
-          text: 'Hari ini',
+        button({
+          label: 'Hari ini',
+          variant: 'ghost',
+          size: 'sm',
           onClick: async () => {
             state.selectedDate = getTodayIsoDate();
             dateInput.value = state.selectedDate;
@@ -108,23 +110,26 @@ export async function renderNotesView(container, ctx, params = {}) {
     ),
     promptRow,
     el('div', { className: 'field mt-sm' },
-      el('label', { for: 'note-content', className: 'label', text: 'Isi catatan (opsional)' }),
+      el('label', { for: 'note-content', className: 'sr-only', text: 'Isi catatan' }),
       textarea
     ),
     el('div', { className: 'form-actions' },
-      el('button', { type: 'submit', className: 'btn btn-primary', text: 'Simpan Catatan', disabled: !ctx.db }),
+      button({ label: 'Simpan Catatan', variant: 'primary', type: 'submit', disabled: !ctx.db }),
       deleteZone,
       feedback
-    )
+    ),
+    confirmZone
   );
 
   const recentWrap = el('section', { className: 'list-stack mt-lg', 'aria-label': 'Riwayat catatan harian' });
   container.append(header, editorPanel, recentWrap);
 
   if (!ctx.db) {
-    recentWrap.append(
-      el('div', { className: 'empty-state', text: 'Database lokal belum aktif. Buka aplikasi lewat `npm run tauri -- dev` untuk menyimpan catatan.' })
-    );
+    recentWrap.append(emptyState({
+      iconName: 'notes',
+      title: 'Database lokal belum aktif',
+      description: 'Buka aplikasi lewat `npm run tauri -- dev` untuk menyimpan catatan.'
+    }));
     return;
   }
 
@@ -132,48 +137,37 @@ export async function renderNotesView(container, ctx, params = {}) {
 
   function renderDeleteControl() {
     clear(deleteZone);
+    clear(confirmZone);
     if (!hasExisting) return;
     if (!state.confirmDelete) {
-      deleteZone.append(
-        el('button', {
-          type: 'button',
-          className: 'btn btn-danger-ghost btn-sm',
-          text: 'Hapus',
-          onClick: () => {
-            state.confirmDelete = true;
-            renderDeleteControl();
-          }
-        })
-      );
+      deleteZone.append(button({
+        label: 'Hapus',
+        iconName: 'trash',
+        variant: 'danger-ghost',
+        size: 'sm',
+        onClick: () => {
+          state.confirmDelete = true;
+          renderDeleteControl();
+        }
+      }));
       return;
     }
-    deleteZone.append(
-      el('div', { className: 'item-actions' },
-        el('button', {
-          type: 'button',
-          className: 'btn btn-danger btn-sm',
-          text: 'Ya, hapus',
-          onClick: async () => {
-            await deleteDailyNote(ctx.db, state.selectedDate);
-            textarea.value = '';
-            hasExisting = false;
-            state.confirmDelete = false;
-            showFeedback(feedback, 'Catatan dihapus.', 'ok');
-            renderDeleteControl();
-            await refreshRecent();
-          }
-        }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn-ghost btn-sm',
-          text: 'Batal',
-          onClick: () => {
-            state.confirmDelete = false;
-            renderDeleteControl();
-          }
-        })
-      )
-    );
+    confirmZone.append(confirmBar({
+      message: `Hapus catatan ${state.selectedDate}?`,
+      onConfirm: async () => {
+        await deleteDailyNote(ctx.db, state.selectedDate);
+        textarea.value = '';
+        hasExisting = false;
+        state.confirmDelete = false;
+        showFeedback(feedback, 'Catatan dihapus.', 'ok');
+        renderDeleteControl();
+        await refreshRecent();
+      },
+      onCancel: () => {
+        state.confirmDelete = false;
+        renderDeleteControl();
+      }
+    }));
   }
 
   async function loadSelectedDate() {
@@ -190,7 +184,7 @@ export async function renderNotesView(container, ctx, params = {}) {
     recentWrap.append(el('h2', { className: 'panel-title', text: 'Riwayat catatan' }));
     const notes = await listDailyNotes(ctx.db, { limit: 30 });
     if (!notes.length) {
-      recentWrap.append(el('div', { className: 'empty-state', text: 'Belum ada catatan tersimpan.' }));
+      recentWrap.append(emptyState({ iconName: 'notes', title: 'Belum ada catatan tersimpan' }));
       return;
     }
 
@@ -209,7 +203,7 @@ export async function renderNotesView(container, ctx, params = {}) {
         },
           el('div', { className: 'item-title-row' },
             el('h3', { className: 'item-title', text: formatLongDateId(n.note_date) }),
-            el('span', { className: 'pill', text: n.note_date })
+            badge(n.note_date)
           ),
           el('p', { className: 'item-desc', text: preview })
         )
@@ -219,9 +213,4 @@ export async function renderNotesView(container, ctx, params = {}) {
 
   await loadSelectedDate();
   await refreshRecent();
-}
-
-function showFeedback(node, text, kind) {
-  node.textContent = text;
-  node.className = `feedback ${kind === 'error' ? 'feedback-error' : 'feedback-ok'}`;
 }

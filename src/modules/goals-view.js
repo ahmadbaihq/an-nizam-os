@@ -7,6 +7,18 @@ import {
   setGoalStatus,
   updateGoal
 } from '../core/repositories/goals.js';
+import {
+  badge,
+  button,
+  collapsibleForm,
+  confirmBar,
+  domainBadge,
+  emptyState,
+  feedbackNode,
+  pageHeader,
+  progressBar,
+  showFeedback
+} from '../ui/components.js';
 
 const STATUS_LABELS = {
   active: 'Aktif',
@@ -24,70 +36,58 @@ export async function renderGoalsView(container, ctx) {
     confirmDeleteId: null
   };
 
-  const header = el(
-    'header',
-    { className: 'page-header' },
-    el('p', { className: 'eyebrow', text: 'ARAH JANGKA PANJANG' }),
-    el('h1', { text: 'Target' }),
-    el('p', {
-      className: 'muted',
-      text: 'Hubungkan Tujuan → Proyek → Tugas agar arah jangka panjang tetap nyata dalam aktivitas sehari-hari.'
-    })
-  );
-
-  const feedback = el('p', { className: 'feedback', role: 'status', 'aria-live': 'polite' });
+  const feedback = feedbackNode();
   const titleInput = el('input', { id: 'goal-title', type: 'text', className: 'input', placeholder: 'Mis. Membangun portofolio software', maxlength: '160', required: true });
   const domainSelect = el('select', { id: 'goal-domain', className: 'input' });
   const timeframeInput = el('input', { id: 'goal-timeframe', type: 'text', className: 'input', placeholder: 'Mis. 2027 / Semester 1', maxlength: '80' });
   const targetDateInput = el('input', { id: 'goal-date', type: 'date', className: 'input' });
   const descInput = el('textarea', { id: 'goal-desc', className: 'input textarea', rows: '2', placeholder: 'Alasan atau gambaran hasil (opsional)', maxlength: '2000' });
 
-  const addForm = el(
-    'form',
-    {
-      className: 'panel form-card',
-      onSubmit: async (e) => {
-        e.preventDefault();
-        if (!ctx.db) return;
-        try {
-          await createGoal(ctx.db, {
-            title: titleInput.value,
-            domainId: domainSelect.value || null,
-            timeframe: timeframeInput.value,
-            targetDate: targetDateInput.value || null,
-            description: descInput.value
-          });
-          titleInput.value = '';
-          timeframeInput.value = '';
-          targetDateInput.value = '';
-          descInput.value = '';
-          state.statusFilter = 'active';
-          updateFilterButtons();
-          showFeedback(feedback, 'Target ditambahkan.', 'ok');
-          await refreshList();
-        } catch (err) {
-          showFeedback(feedback, err.message, 'error');
-        }
-      }
-    },
-    el('h2', { className: 'panel-title', text: 'Tambah target' }),
-    el('div', { className: 'field-row' },
+  const addForm = el('form', {
+    className: 'panel',
+    onSubmit: async (e) => {
+      e.preventDefault();
+      if (!ctx.db) return;
+      try {
+        await createGoal(ctx.db, {
+          title: titleInput.value,
+          domainId: domainSelect.value || null,
+          timeframe: timeframeInput.value,
+          targetDate: targetDateInput.value || null,
+          description: descInput.value
+        });
+        titleInput.value = ''; timeframeInput.value = ''; targetDateInput.value = ''; descInput.value = '';
+        state.statusFilter = 'active';
+        updateFilterButtons();
+        formToggle.setOpen(false);
+        showFeedback(feedback, 'Target ditambahkan.', 'ok');
+        await refreshList();
+      } catch (err) { showFeedback(feedback, err.message, 'error'); }
+    }
+  },
+    el('h2', { className: 'panel-title', text: 'Target baru' }),
+    el('div', { className: 'field-row mt-sm' },
       el('div', { className: 'field' }, el('label', { for: 'goal-title', className: 'label', text: 'Judul target' }), titleInput),
       el('div', { className: 'field' }, el('label', { for: 'goal-domain', className: 'label', text: 'Domain' }), domainSelect),
       el('div', { className: 'field' }, el('label', { for: 'goal-timeframe', className: 'label', text: 'Rentang waktu' }), timeframeInput),
       el('div', { className: 'field' }, el('label', { for: 'goal-date', className: 'label', text: 'Tanggal sasaran' }), targetDateInput)
     ),
-    el('div', { className: 'field mt-sm' },
-      el('label', { for: 'goal-desc', className: 'label', text: 'Deskripsi' }),
-      descInput
-    ),
+    el('div', { className: 'field mt-sm' }, el('label', { for: 'goal-desc', className: 'label', text: 'Deskripsi' }), descInput),
     el('div', { className: 'form-actions' },
-      el('button', { type: 'submit', className: 'btn btn-primary', text: 'Simpan Target', disabled: !ctx.db }),
-      feedback
+      button({ label: 'Simpan Target', variant: 'primary', type: 'submit', disabled: !ctx.db }),
+      button({ label: 'Batal', variant: 'ghost', onClick: () => formToggle.setOpen(false) })
     )
   );
 
-  const filterBar = el('div', { className: 'filter-bar mt-lg', role: 'group', 'aria-label': 'Filter status target' });
+  const formToggle = collapsibleForm({ triggerLabel: 'Tambah Target', bodyNode: addForm, disabled: !ctx.db });
+  const header = pageHeader({
+    eyebrow: 'Arah Jangka Panjang',
+    title: 'Target',
+    description: 'Hubungkan Tujuan → Proyek → Tugas agar arah jangka panjang tetap nyata.',
+    actions: [formToggle.toggleBtn]
+  });
+
+  const filterBar = el('div', { className: 'filter-bar', role: 'group', 'aria-label': 'Filter status target' });
   const filterBtns = new Map();
   for (const [key, label] of [
     ['active', 'Aktif'],
@@ -100,13 +100,7 @@ export async function renderGoalsView(container, ctx) {
       type: 'button',
       className: 'chip',
       text: label,
-      onClick: async () => {
-        state.statusFilter = key;
-        state.editingId = null;
-        state.confirmDeleteId = null;
-        updateFilterButtons();
-        await refreshList();
-      }
+      onClick: async () => { state.statusFilter = key; state.editingId = null; state.confirmDeleteId = null; updateFilterButtons(); await refreshList(); }
     });
     filterBtns.set(key, btn);
     filterBar.append(btn);
@@ -121,10 +115,15 @@ export async function renderGoalsView(container, ctx) {
   updateFilterButtons();
 
   const listWrap = el('section', { className: 'list-stack mt-md', 'aria-label': 'Daftar target' });
-  container.append(header, addForm, filterBar, listWrap);
+  container.append(
+    header,
+    el('div', { className: 'collapsible-wrap' }, formToggle.bodyWrap),
+    el('div', { className: 'filter-bar' }, filterBar, feedback),
+    listWrap
+  );
 
   if (!ctx.db) {
-    listWrap.append(el('div', { className: 'empty-state', text: 'Database lokal belum aktif. Buka aplikasi lewat `npm run tauri -- dev` untuk mengelola target.' }));
+    listWrap.append(emptyState({ iconName: 'goals', title: 'Database lokal belum aktif', description: 'Buka aplikasi lewat `npm run tauri -- dev` untuk mengelola target.' }));
     return;
   }
 
@@ -143,7 +142,13 @@ export async function renderGoalsView(container, ctx) {
 
     clear(listWrap);
     if (!goals.length) {
-      listWrap.append(el('div', { className: 'empty-state', text: 'Belum ada target pada filter ini.' }));
+      listWrap.append(emptyState({
+        iconName: 'goals',
+        title: 'Belum ada target pada filter ini',
+        description: 'Tambahkan arah jangka panjang yang ingin kamu bangun.',
+        actionLabel: 'Tambah Target',
+        onAction: () => formToggle.setOpen(true)
+      }));
       return;
     }
 
@@ -154,9 +159,7 @@ export async function renderGoalsView(container, ctx) {
         fillDomains(eDomain, domains, g.domain_id || '');
         const eTime = el('input', { type: 'text', className: 'input', value: g.timeframe ?? '', placeholder: 'Rentang waktu' });
         const eDate = el('input', { type: 'date', className: 'input', value: g.target_date ?? '' });
-        const eStatus = el('select', { className: 'input' },
-          Object.entries(STATUS_LABELS).map(([k, label]) => el('option', { value: k, text: label, selected: k === g.status }))
-        );
+        const eStatus = el('select', { className: 'input' }, Object.entries(STATUS_LABELS).map(([k, label]) => el('option', { value: k, text: label, selected: k === g.status })));
         const eDesc = el('textarea', { className: 'input textarea', rows: '2' });
         eDesc.value = g.description ?? '';
 
@@ -167,26 +170,20 @@ export async function renderGoalsView(container, ctx) {
               e.preventDefault();
               try {
                 await updateGoal(ctx.db, g.id, {
-                  title: eTitle.value,
-                  domainId: eDomain.value || null,
-                  timeframe: eTime.value,
-                  targetDate: eDate.value || null,
-                  status: eStatus.value,
-                  description: eDesc.value
+                  title: eTitle.value, domainId: eDomain.value || null, timeframe: eTime.value,
+                  targetDate: eDate.value || null, status: eStatus.value, description: eDesc.value
                 });
                 state.editingId = null;
                 showFeedback(feedback, 'Target diperbarui.', 'ok');
                 await refreshList();
-              } catch (err) {
-                showFeedback(feedback, err.message, 'error');
-              }
+              } catch (err) { showFeedback(feedback, err.message, 'error'); }
             }
           },
             el('div', { className: 'field-row' }, eTitle, eDomain, eTime, eDate, eStatus),
             eDesc,
             el('div', { className: 'item-actions' },
-              el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Simpan' }),
-              el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Batal', onClick: async () => { state.editingId = null; await refreshList(); } })
+              button({ label: 'Simpan', variant: 'primary', size: 'sm', type: 'submit' }),
+              button({ label: 'Batal', variant: 'ghost', size: 'sm', onClick: async () => { state.editingId = null; await refreshList(); } })
             )
           )
         );
@@ -196,54 +193,41 @@ export async function renderGoalsView(container, ctx) {
       const statusSel = el('select', {
         className: 'input input-compact',
         'aria-label': `Status target ${g.title}`,
-        onChange: async (e) => {
-          await setGoalStatus(ctx.db, g.id, e.target.value);
-          await refreshList();
-        }
+        onChange: async (e) => { await setGoalStatus(ctx.db, g.id, e.target.value); await refreshList(); }
       }, Object.entries(STATUS_LABELS).map(([k, label]) => el('option', { value: k, text: label, selected: k === g.status })));
 
       const card = el('article', { className: `item-card ${g.status === 'achieved' || g.status === 'archived' ? 'is-processed' : ''}` },
         el('div', { className: 'item-main' },
           el('div', { className: 'item-title-row' },
             el('h3', { className: 'item-title', text: g.title }),
-            el('span', { className: 'pill pill-ok', text: STATUS_LABELS[g.status] || g.status }),
-            g.domain_name ? el('span', { className: 'pill', text: g.domain_name }) : null,
-            g.timeframe ? el('span', { className: 'pill', text: g.timeframe }) : null,
-            g.target_date ? el('span', { className: 'pill', text: `Sasaran ${g.target_date}` }) : null
+            badge(STATUS_LABELS[g.status] || g.status, g.status === 'achieved' ? 'ok' : g.status === 'active' ? 'gold' : 'neutral'),
+            domainBadge(g.domain_name),
+            g.timeframe ? badge(g.timeframe) : null,
+            g.target_date ? badge(`Sasaran ${g.target_date}`) : null
           ),
           g.description ? el('p', { className: 'item-desc', text: g.description }) : null,
-          el('p', {
-            className: 'item-meta',
-            text: `Terhubung: ${g.project_count} proyek · ${g.task_done}/${g.task_total} tugas selesai`
-          })
+          g.task_total > 0
+            ? progressBar({ value: g.task_done, max: g.task_total, tone: 'gold', label: `${g.project_count} proyek · ${g.task_done}/${g.task_total} tugas selesai` })
+            : el('p', { className: 'item-meta', text: `Terhubung: ${g.project_count} proyek` })
         ),
         el('div', { className: 'item-actions' },
-          el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: 'Lihat Proyek', onClick: () => ctx.navigate('projects', { goalId: g.id }) }),
+          button({ label: 'Lihat Proyek', iconName: 'projects', variant: 'primary', size: 'sm', onClick: () => ctx.navigate('projects', { goalId: g.id }) }),
           statusSel,
-          el('button', { type: 'button', className: 'btn btn-secondary btn-sm', text: 'Ubah', onClick: async () => { state.editingId = g.id; state.confirmDeleteId = null; await refreshList(); } }),
-          el('button', { type: 'button', className: 'btn btn-danger-ghost btn-sm', text: 'Hapus', onClick: async () => { state.confirmDeleteId = g.id; state.editingId = null; await refreshList(); } })
+          button({ iconName: 'edit', variant: 'ghost', size: 'sm', ariaLabel: `Ubah ${g.title}`, onClick: async () => { state.editingId = g.id; state.confirmDeleteId = null; await refreshList(); } }),
+          button({ iconName: 'trash', variant: 'danger-ghost', size: 'sm', ariaLabel: `Hapus ${g.title}`, onClick: async () => { state.confirmDeleteId = g.id; state.editingId = null; await refreshList(); } })
         )
       );
 
       if (state.confirmDeleteId === g.id) {
-        card.append(
-          el('div', { className: 'confirm-bar' },
-            el('span', { text: `Hapus target "${g.title}"? Proyek yang terhubung tetap tersimpan.` }),
-            el('div', { className: 'item-actions' },
-              el('button', { type: 'button', className: 'btn btn-danger btn-sm', text: 'Ya, hapus', onClick: async () => { await deleteGoal(ctx.db, g.id); state.confirmDeleteId = null; showFeedback(feedback, 'Target dihapus.', 'ok'); await refreshList(); } }),
-              el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: 'Batal', onClick: async () => { state.confirmDeleteId = null; await refreshList(); } })
-            )
-          )
-        );
+        card.append(confirmBar({
+          message: `Hapus target "${g.title}"? Proyek terhubung tetap tersimpan.`,
+          onConfirm: async () => { await deleteGoal(ctx.db, g.id); state.confirmDeleteId = null; showFeedback(feedback, 'Target dihapus.', 'ok'); await refreshList(); },
+          onCancel: async () => { state.confirmDeleteId = null; await refreshList(); }
+        }));
       }
       listWrap.append(card);
     }
   }
 
   await refreshList();
-}
-
-function showFeedback(node, text, kind) {
-  node.textContent = text;
-  node.className = `feedback ${kind === 'error' ? 'feedback-error' : 'feedback-ok'}`;
 }

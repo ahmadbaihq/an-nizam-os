@@ -7,6 +7,7 @@ Offline personal life management application for Windows and Android.
 ## Dokumentasi
 
 - [PRD](docs/PRD.md) — visi produk, enam domain awal, pemisahan kegiatan/tugas/proyek, non-goals, dan roadmap M0–M6.
+- [Design System](docs/DESIGN-SYSTEM.md) — token desain Calm Minimal / Minimal Islamic Modern, tema Light/Dark/System, navigasi 4 grup, dan komponen UI bersama.
 - [Arsitektur](docs/ARCHITECTURE.md) — keputusan teknis, offline-first, catatan pooling SQLite, dan keamanan.
 - [Database](docs/DATABASE.md) — skema M0 aktif dan rancangan skema M1–M4.
 - [Rencana Pengujian](docs/TEST-PLAN.md) — cakupan tes otomatis dan verifikasi runtime.
@@ -21,7 +22,8 @@ Offline personal life management application for Windows and Android.
 - **M3:** Target (`Target → Proyek → Tugas`), Finansial (kategori, transaksi Rupiah integer, saldo, anggaran bulanan, target tabungan), dan Kesehatan.
 - **M4:** Review reflektif (Harian / Mingguan / Bulanan) dengan ringkasan faktual dan gambaran enam bidang kehidupan tanpa skor atau hukuman.
 - **Pengaturan & Backup/Restore:** export/import JSON manual dengan whitelist tabel/kolom, validasi skema, salinan pengaman otomatis sebelum restore, dan rollback otomatis jika restore gagal.
-- Berikutnya: **Desain Akhir (UI/UX Polish)** menyeluruh, lalu stabilisasi **M5/M6** (build Android APK & migrasi sisi Rust / keamanan lanjutan).
+- **Design System (Calm Minimal / Minimal Islamic Modern):** palet warm white / forest green / sage / soft gold, tema adaptif **Light / Dark / System**, ikon SVG lokal, navigasi 13 modul dalam **4 grup**, sidebar desktop + mobile bottom nav dengan drawer (`360px`+), form *collapsible* di seluruh modul, quick-capture 1 baris di Inbox, dan komponen UI bersama tanpa dependensi baru.
+- Berikutnya: stabilisasi **M5/M6** (build Android APK, migrasi ke sisi Rust `add_migrations`, enkripsi backup & app lock).
 
 ## Prasyarat
 - Node.js LTS & npm (untuk frontend build dan tes otomatis).

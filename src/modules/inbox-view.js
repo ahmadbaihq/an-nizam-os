@@ -8,6 +8,16 @@ import {
   setInboxProcessed,
   updateInboxItem
 } from '../core/repositories/inbox.js';
+import {
+  badge,
+  button,
+  confirmBar,
+  emptyState,
+  feedbackNode,
+  pageHeader,
+  showFeedback
+} from '../ui/components.js';
+import { icon } from '../ui/icons.js';
 
 export async function renderInboxView(container, ctx) {
   clear(container);
@@ -16,27 +26,24 @@ export async function renderInboxView(container, ctx) {
     filter: 'pending',
     editingId: null,
     convertingId: null,
-    confirmDeleteId: null
+    confirmDeleteId: null,
+    noteOpen: false
   };
 
-  const header = el(
-    'header',
-    { className: 'page-header' },
-    el('p', { className: 'eyebrow', text: 'TANGKAP CEPAT' }),
-    el('h1', { text: 'Inbox' }),
-    el('p', {
-      className: 'muted',
-      text: 'Catat dulu ide atau hal yang muncul. Nanti tinggal kamu ubah menjadi tugas atau tandai selesai.'
-    })
-  );
+  const header = pageHeader({
+    eyebrow: 'Tangkap Cepat',
+    title: 'Inbox',
+    description: 'Catat dulu ide atau hal yang muncul dalam satu baris. Nanti tinggal kamu ubah jadi tugas atau tandai selesai.'
+  });
 
-  const feedback = el('p', { className: 'feedback', role: 'status', 'aria-live': 'polite' });
+  const feedback = feedbackNode();
   const titleInput = el('input', {
     id: 'inbox-title',
     type: 'text',
-    className: 'input',
-    placeholder: 'Apa yang ingin kamu catat?',
+    className: 'quick-capture-input',
+    placeholder: 'Apa yang ingin kamu catat? (Enter untuk simpan)',
     maxlength: '160',
+    'aria-label': 'Judul item Inbox baru',
     required: true
   });
   const noteInput = el('textarea', {
@@ -44,65 +51,75 @@ export async function renderInboxView(container, ctx) {
     className: 'input textarea',
     rows: '2',
     placeholder: 'Catatan tambahan (opsional)',
-    maxlength: '2000'
+    maxlength: '2000',
+    'aria-label': 'Catatan tambahan Inbox'
   });
+  const noteWrap = el('div', { className: 'quick-capture-extra' },
+    el('label', { for: 'inbox-note', className: 'label', text: 'Catatan tambahan' }),
+    noteInput
+  );
+  noteWrap.hidden = true;
 
+  const noteToggleBtn = button({
+    label: 'Catatan',
+    variant: 'ghost',
+    size: 'sm',
+    onClick: () => {
+      state.noteOpen = !state.noteOpen;
+      noteWrap.hidden = !state.noteOpen;
+      noteToggleBtn.setAttribute('aria-expanded', String(state.noteOpen));
+      if (state.noteOpen) noteInput.focus();
+    }
+  });
+  noteToggleBtn.setAttribute('aria-expanded', 'false');
+
+  // Preserve one-line Inbox quick capture bar
   const captureForm = el(
     'form',
     {
-      className: 'panel form-card',
       onSubmit: async (event) => {
         event.preventDefault();
         if (!ctx.db) return;
         try {
-          await createInboxItem(ctx.db, {
-            title: titleInput.value,
-            note: noteInput.value
-          });
+          await createInboxItem(ctx.db, { title: titleInput.value, note: noteInput.value });
           titleInput.value = '';
           noteInput.value = '';
+          state.noteOpen = false;
+          noteWrap.hidden = true;
+          noteToggleBtn.setAttribute('aria-expanded', 'false');
           state.filter = 'pending';
           updateFilterButtons();
           showFeedback(feedback, 'Ditambahkan ke Inbox.', 'ok');
           await refreshList();
+          titleInput.focus();
         } catch (err) {
           showFeedback(feedback, err.message, 'error');
         }
       }
     },
-    el('h2', { className: 'panel-title', text: 'Catat baru' }),
-    el('div', { className: 'field' },
-      el('label', { for: 'inbox-title', className: 'label', text: 'Judul' }),
-      titleInput
+    el('div', { className: 'quick-capture-bar' },
+      icon('inbox'),
+      titleInput,
+      noteToggleBtn,
+      button({ label: 'Simpan', iconName: 'plus', variant: 'primary', size: 'sm', type: 'submit', disabled: !ctx.db })
     ),
-    el('div', { className: 'field mt-sm' },
-      el('label', { for: 'inbox-note', className: 'label', text: 'Catatan' }),
-      noteInput
-    ),
-    el(
-      'div',
-      { className: 'form-actions' },
-      el('button', { type: 'submit', className: 'btn btn-primary', text: 'Simpan ke Inbox', disabled: !ctx.db }),
-      feedback
-    )
+    noteWrap,
+    el('div', { className: 'mt-xs' }, feedback)
   );
 
-  const filterBar = el('div', { className: 'filter-bar mt-lg', role: 'group', 'aria-label': 'Filter item Inbox' });
-  const filters = [
-    { key: 'pending', label: 'Belum diproses' },
-    { key: 'processed', label: 'Sudah diproses' },
-    { key: 'all', label: 'Semua' }
-  ];
+  const filterBar = el('div', { className: 'filter-bar mt-md', role: 'group', 'aria-label': 'Filter item Inbox' });
   const filterButtons = new Map();
-
-  for (const f of filters) {
+  for (const [key, label] of [
+    ['pending', 'Belum diproses'],
+    ['processed', 'Sudah diproses'],
+    ['all', 'Semua']
+  ]) {
     const btn = el('button', {
       type: 'button',
       className: 'chip',
-      text: f.label,
-      'aria-pressed': String(state.filter === f.key),
+      text: label,
       onClick: async () => {
-        state.filter = f.key;
+        state.filter = key;
         state.editingId = null;
         state.convertingId = null;
         state.confirmDeleteId = null;
@@ -110,10 +127,9 @@ export async function renderInboxView(container, ctx) {
         await refreshList();
       }
     });
-    filterButtons.set(f.key, btn);
+    filterButtons.set(key, btn);
     filterBar.append(btn);
   }
-
   function updateFilterButtons() {
     for (const [key, btn] of filterButtons.entries()) {
       const active = state.filter === key;
@@ -127,9 +143,11 @@ export async function renderInboxView(container, ctx) {
   container.append(header, captureForm, filterBar, listWrap);
 
   if (!ctx.db) {
-    listWrap.append(
-      el('div', { className: 'empty-state', text: 'Database lokal belum aktif. Buka aplikasi lewat `npm run tauri -- dev` untuk menggunakan Inbox.' })
-    );
+    listWrap.append(emptyState({
+      iconName: 'inbox',
+      title: 'Database lokal belum aktif',
+      description: 'Buka aplikasi lewat `npm run tauri -- dev` untuk menggunakan Inbox.'
+    }));
     return;
   }
 
@@ -141,33 +159,21 @@ export async function renderInboxView(container, ctx) {
     ]);
 
     if (!items.length) {
-      const msg = state.filter === 'pending'
-        ? 'Inbox bersih. Tidak ada item yang menunggu diproses.'
-        : 'Belum ada item pada filter ini.';
-      listWrap.append(el('div', { className: 'empty-state', text: msg }));
+      listWrap.append(emptyState({
+        iconName: 'inbox',
+        title: state.filter === 'pending' ? 'Inbox bersih' : 'Belum ada item',
+        description: state.filter === 'pending' ? 'Tidak ada catatan yang menunggu diproses.' : 'Belum ada item pada filter ini.'
+      }));
       return;
     }
 
     for (const item of items) {
       if (state.editingId === item.id) {
-        const eTitle = el('input', {
-          type: 'text',
-          className: 'input',
-          value: item.title,
-          maxlength: '160',
-          'aria-label': 'Edit judul Inbox',
-          required: true
-        });
-        const eNote = el('textarea', {
-          className: 'input textarea',
-          rows: '2',
-          maxlength: '2000',
-          'aria-label': 'Edit catatan Inbox'
-        });
+        const eTitle = el('input', { type: 'text', className: 'input', value: item.title, maxlength: '160', 'aria-label': 'Edit judul Inbox', required: true });
+        const eNote = el('textarea', { className: 'input textarea', rows: '2', maxlength: '2000', 'aria-label': 'Edit catatan Inbox' });
         eNote.value = item.note ?? '';
-        const editForm = el(
-          'form',
-          {
+        listWrap.append(
+          el('form', {
             className: 'item-card editing',
             onSubmit: async (e) => {
               e.preventDefault();
@@ -181,48 +187,33 @@ export async function renderInboxView(container, ctx) {
               }
             }
           },
-          eTitle,
-          eNote,
-          el('div', { className: 'item-actions' },
-            el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Simpan' }),
-            el('button', {
-              type: 'button',
-              className: 'btn btn-ghost btn-sm',
-              text: 'Batal',
-              onClick: async () => {
-                state.editingId = null;
-                await refreshList();
-              }
-            })
+            eTitle,
+            eNote,
+            el('div', { className: 'item-actions' },
+              button({ label: 'Simpan', variant: 'primary', size: 'sm', type: 'submit' }),
+              button({ label: 'Batal', variant: 'ghost', size: 'sm', onClick: async () => { state.editingId = null; await refreshList(); } })
+            )
           )
         );
-        listWrap.append(editForm);
         continue;
       }
 
-      const card = el(
-        'article',
-        { className: `item-card ${item.processed_at ? 'is-processed' : ''}` },
-        el(
-          'div',
-          { className: 'item-main' },
-          el(
-            'div',
-            { className: 'item-title-row' },
+      const card = el('article', { className: `item-card ${item.processed_at ? 'is-processed' : ''}` },
+        el('div', { className: 'item-main' },
+          el('div', { className: 'item-title-row' },
             el('h3', { className: 'item-title', text: item.title }),
-            item.processed_at ? el('span', { className: 'pill pill-ok', text: 'Diproses' }) : null
+            item.processed_at ? badge('Diproses', 'ok') : null
           ),
           item.note ? el('p', { className: 'item-desc', text: item.note }) : null,
           el('p', { className: 'item-meta', text: `Dicatat ${formatShortDate(item.created_at)}` })
         ),
-        el(
-          'div',
-          { className: 'item-actions' },
+        el('div', { className: 'item-actions' },
           !item.processed_at
-            ? el('button', {
-                type: 'button',
-                className: 'btn btn-primary btn-sm',
-                text: 'Jadikan Tugas',
+            ? button({
+                label: 'Jadikan Tugas',
+                iconName: 'tasks',
+                variant: 'primary',
+                size: 'sm',
                 onClick: async () => {
                   state.convertingId = item.id;
                   state.editingId = null;
@@ -231,19 +222,20 @@ export async function renderInboxView(container, ctx) {
                 }
               })
             : null,
-          el('button', {
-            type: 'button',
-            className: 'btn btn-secondary btn-sm',
-            text: item.processed_at ? 'Kembalikan' : 'Tandai selesai',
+          button({
+            label: item.processed_at ? 'Kembalikan' : 'Selesai',
+            variant: 'secondary',
+            size: 'sm',
             onClick: async () => {
               await setInboxProcessed(ctx.db, item.id, !item.processed_at);
               await refreshList();
             }
           }),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-ghost btn-sm',
-            text: 'Ubah',
+          button({
+            iconName: 'edit',
+            variant: 'ghost',
+            size: 'sm',
+            ariaLabel: `Ubah ${item.title}`,
             onClick: async () => {
               state.editingId = item.id;
               state.convertingId = null;
@@ -251,10 +243,11 @@ export async function renderInboxView(container, ctx) {
               await refreshList();
             }
           }),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-danger-ghost btn-sm',
-            text: 'Hapus',
+          button({
+            iconName: 'trash',
+            variant: 'danger-ghost',
+            size: 'sm',
+            ariaLabel: `Hapus ${item.title}`,
             onClick: async () => {
               state.confirmDeleteId = item.id;
               state.editingId = null;
@@ -266,29 +259,22 @@ export async function renderInboxView(container, ctx) {
       );
 
       if (state.convertingId === item.id) {
-        const domainSelect = el(
-          'select',
-          { className: 'input', 'aria-label': 'Pilih domain tugas' },
+        const domainSelect = el('select', { className: 'input', 'aria-label': 'Pilih domain tugas' },
           el('option', { value: '', text: 'Tanpa domain' }),
           domains.map((d) => el('option', { value: d.id, text: d.name }))
         );
-        const prioritySelect = el(
-          'select',
-          { className: 'input', 'aria-label': 'Pilih prioritas tugas' },
+        const prioritySelect = el('select', { className: 'input', 'aria-label': 'Pilih prioritas tugas' },
           el('option', { value: 'normal', text: 'Prioritas: Normal', selected: true }),
           el('option', { value: 'high', text: 'Prioritas: Tinggi' }),
           el('option', { value: 'low', text: 'Prioritas: Rendah' })
         );
-        const statusSelect = el(
-          'select',
-          { className: 'input', 'aria-label': 'Pilih status tugas' },
-          el('option', { value: 'next', text: 'Status: Langkah berikutnya', selected: true }),
+        const statusSelect = el('select', { className: 'input', 'aria-label': 'Pilih status tugas' },
+          el('option', { value: 'next', text: 'Status: Berikutnya', selected: true }),
           el('option', { value: 'today', text: 'Status: Hari ini' })
         );
 
-        const convertBox = el(
-          'form',
-          {
+        card.append(
+          el('form', {
             className: 'convert-bar',
             onSubmit: async (e) => {
               e.preventDefault();
@@ -306,53 +292,29 @@ export async function renderInboxView(container, ctx) {
               }
             }
           },
-          el('div', { className: 'field-row' }, domainSelect, prioritySelect, statusSelect),
-          el('div', { className: 'item-actions' },
-            el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Buat Tugas' }),
-            el('button', {
-              type: 'button',
-              className: 'btn btn-ghost btn-sm',
-              text: 'Batal',
-              onClick: async () => {
-                state.convertingId = null;
-                await refreshList();
-              }
-            })
-          )
-        );
-        card.append(convertBox);
-      }
-
-      if (state.confirmDeleteId === item.id) {
-        card.append(
-          el(
-            'div',
-            { className: 'confirm-bar' },
-            el('span', { text: `Hapus "${item.title}" dari Inbox?` }),
+            el('div', { className: 'field-row' }, domainSelect, prioritySelect, statusSelect),
             el('div', { className: 'item-actions' },
-              el('button', {
-                type: 'button',
-                className: 'btn btn-danger btn-sm',
-                text: 'Ya, hapus',
-                onClick: async () => {
-                  await deleteInboxItem(ctx.db, item.id);
-                  state.confirmDeleteId = null;
-                  showFeedback(feedback, 'Item Inbox dihapus.', 'ok');
-                  await refreshList();
-                }
-              }),
-              el('button', {
-                type: 'button',
-                className: 'btn btn-ghost btn-sm',
-                text: 'Batal',
-                onClick: async () => {
-                  state.confirmDeleteId = null;
-                  await refreshList();
-                }
-              })
+              button({ label: 'Buat Tugas', variant: 'primary', size: 'sm', type: 'submit' }),
+              button({ label: 'Batal', variant: 'ghost', size: 'sm', onClick: async () => { state.convertingId = null; await refreshList(); } })
             )
           )
         );
+      }
+
+      if (state.confirmDeleteId === item.id) {
+        card.append(confirmBar({
+          message: `Hapus "${item.title}" dari Inbox?`,
+          onConfirm: async () => {
+            await deleteInboxItem(ctx.db, item.id);
+            state.confirmDeleteId = null;
+            showFeedback(feedback, 'Item Inbox dihapus.', 'ok');
+            await refreshList();
+          },
+          onCancel: async () => {
+            state.confirmDeleteId = null;
+            await refreshList();
+          }
+        }));
       }
 
       listWrap.append(card);
@@ -360,9 +322,4 @@ export async function renderInboxView(container, ctx) {
   }
 
   await refreshList();
-}
-
-function showFeedback(node, text, kind) {
-  node.textContent = text;
-  node.className = `feedback ${kind === 'error' ? 'feedback-error' : 'feedback-ok'}`;
 }

@@ -9,6 +9,18 @@ import {
   setProjectStatus,
   updateProject
 } from '../core/repositories/projects.js';
+import {
+  badge,
+  button,
+  collapsibleForm,
+  confirmBar,
+  domainBadge,
+  emptyState,
+  feedbackNode,
+  pageHeader,
+  progressBar,
+  showFeedback
+} from '../ui/components.js';
 
 const STATUS_LABELS = {
   active: 'Aktif',
@@ -28,119 +40,90 @@ export async function renderProjectsView(container, ctx, params = {}) {
     deleteTaskCount: 0
   };
 
-  const header = el(
-    'header',
-    { className: 'page-header' },
-    el('p', { className: 'eyebrow', text: 'TUJUAN BERSAMA' }),
-    el('h1', { text: 'Proyek' }),
-    el('p', {
-      className: 'muted',
-      text: 'Kumpulkan tugas-tugas yang punya tujuan sama agar perkembangan tetap terlihat.'
-    })
-  );
-
-  const feedback = el('p', { className: 'feedback', role: 'status', 'aria-live': 'polite' });
-  const titleInput = el('input', {
-    id: 'prj-title',
-    type: 'text',
-    className: 'input',
-    placeholder: 'Nama proyek baru',
-    maxlength: '140',
-    required: true
-  });
-  const descInput = el('textarea', {
-    id: 'prj-desc',
-    className: 'input textarea',
-    rows: '2',
-    placeholder: 'Deskripsi atau tujuan singkat (opsional)',
-    maxlength: '2000'
-  });
+  const feedback = feedbackNode();
+  const titleInput = el('input', { id: 'prj-title', type: 'text', className: 'input', placeholder: 'Nama proyek baru', maxlength: '140', required: true });
+  const descInput = el('textarea', { id: 'prj-desc', className: 'input textarea', rows: '2', placeholder: 'Tujuan singkat (opsional)', maxlength: '2000' });
   const domainSelect = el('select', { id: 'prj-domain', className: 'input' });
   const goalSelect = el('select', { id: 'prj-goal', className: 'input' });
   const deadlineInput = el('input', { id: 'prj-deadline', type: 'date', className: 'input' });
 
-  const addForm = el(
-    'form',
-    {
-      className: 'panel form-card',
-      onSubmit: async (event) => {
-        event.preventDefault();
-        if (!ctx.db) return;
-        try {
-          await createProject(ctx.db, {
-            title: titleInput.value,
-            description: descInput.value,
-            domainId: domainSelect.value || null,
-            goalId: goalSelect.value || null,
-            deadline: deadlineInput.value || null
-          });
-          titleInput.value = '';
-          descInput.value = '';
-          deadlineInput.value = '';
-          state.statusFilter = 'active';
-          updateFilterButtons();
-          showFeedback(feedback, 'Proyek berhasil dibuat.', 'ok');
-          await refreshList();
-        } catch (err) {
-          showFeedback(feedback, err.message, 'error');
-        }
+  const addForm = el('form', {
+    className: 'panel',
+    onSubmit: async (event) => {
+      event.preventDefault();
+      if (!ctx.db) return;
+      try {
+        await createProject(ctx.db, {
+          title: titleInput.value,
+          description: descInput.value,
+          domainId: domainSelect.value || null,
+          goalId: goalSelect.value || null,
+          deadline: deadlineInput.value || null
+        });
+        titleInput.value = '';
+        descInput.value = '';
+        deadlineInput.value = '';
+        state.statusFilter = 'active';
+        updateFilterButtons();
+        formToggle.setOpen(false);
+        showFeedback(feedback, 'Proyek berhasil dibuat.', 'ok');
+        await refreshList();
+      } catch (err) {
+        showFeedback(feedback, err.message, 'error');
       }
-    },
-    el('h2', { className: 'panel-title', text: 'Buat proyek' }),
-    el('div', { className: 'field-row' },
-      el('div', { className: 'field' },
-        el('label', { for: 'prj-title', className: 'label', text: 'Judul proyek' }),
-        titleInput
-      ),
-      el('div', { className: 'field' },
-        el('label', { for: 'prj-domain', className: 'label', text: 'Domain' }),
-        domainSelect
-      ),
-      el('div', { className: 'field' },
-        el('label', { for: 'prj-goal', className: 'label', text: 'Target (opsional)' }),
-        goalSelect
-      ),
-      el('div', { className: 'field' },
-        el('label', { for: 'prj-deadline', className: 'label', text: 'Deadline' }),
-        deadlineInput
-      )
+    }
+  },
+    el('h2', { className: 'panel-title', text: 'Proyek baru' }),
+    el('div', { className: 'field-row mt-sm' },
+      el('div', { className: 'field' }, el('label', { for: 'prj-title', className: 'label', text: 'Judul proyek' }), titleInput),
+      el('div', { className: 'field' }, el('label', { for: 'prj-domain', className: 'label', text: 'Domain' }), domainSelect),
+      el('div', { className: 'field' }, el('label', { for: 'prj-goal', className: 'label', text: 'Target (opsional)' }), goalSelect),
+      el('div', { className: 'field' }, el('label', { for: 'prj-deadline', className: 'label', text: 'Deadline' }), deadlineInput)
     ),
-    el('div', { className: 'field mt-sm' },
-      el('label', { for: 'prj-desc', className: 'label', text: 'Deskripsi' }),
-      descInput
-    ),
+    el('div', { className: 'field mt-sm' }, el('label', { for: 'prj-desc', className: 'label', text: 'Deskripsi' }), descInput),
     el('div', { className: 'form-actions' },
-      el('button', { type: 'submit', className: 'btn btn-primary', text: 'Simpan Proyek', disabled: !ctx.db }),
-      feedback
+      button({ label: 'Simpan Proyek', variant: 'primary', type: 'submit', disabled: !ctx.db }),
+      button({ label: 'Batal', variant: 'ghost', onClick: () => formToggle.setOpen(false) })
     )
   );
 
-  const filterBar = el('div', { className: 'filter-bar mt-lg', role: 'group', 'aria-label': 'Filter status proyek' });
-  const filters = [
-    { key: 'active', label: 'Aktif' },
-    { key: 'paused', label: 'Dijeda' },
-    { key: 'done', label: 'Selesai' },
-    { key: 'archived', label: 'Diarsipkan' },
-    { key: 'all', label: 'Semua' }
-  ];
+  const formToggle = collapsibleForm({
+    triggerLabel: 'Buat Proyek',
+    bodyNode: addForm,
+    disabled: !ctx.db
+  });
+
+  const header = pageHeader({
+    eyebrow: 'Tujuan Bersama',
+    title: 'Proyek',
+    description: 'Kumpulkan tugas-tugas yang punya tujuan sama agar progres tetap terlihat.',
+    actions: [formToggle.toggleBtn]
+  });
+
+  const filterBar = el('div', { className: 'filter-bar', role: 'group', 'aria-label': 'Filter status proyek' });
   const filterBtns = new Map();
-  for (const f of filters) {
+  for (const [key, label] of [
+    ['active', 'Aktif'],
+    ['paused', 'Dijeda'],
+    ['done', 'Selesai'],
+    ['archived', 'Diarsipkan'],
+    ['all', 'Semua']
+  ]) {
     const btn = el('button', {
       type: 'button',
       className: 'chip',
-      text: f.label,
+      text: label,
       onClick: async () => {
-        state.statusFilter = f.key;
+        state.statusFilter = key;
         state.editingId = null;
         state.confirmDeleteId = null;
         updateFilterButtons();
         await refreshList();
       }
     });
-    filterBtns.set(f.key, btn);
+    filterBtns.set(key, btn);
     filterBar.append(btn);
   }
-
   function updateFilterButtons() {
     for (const [key, btn] of filterBtns.entries()) {
       const active = state.statusFilter === key;
@@ -151,12 +134,19 @@ export async function renderProjectsView(container, ctx, params = {}) {
   updateFilterButtons();
 
   const listWrap = el('section', { className: 'list-stack mt-md', 'aria-label': 'Daftar proyek' });
-  container.append(header, addForm, filterBar, listWrap);
+  container.append(
+    header,
+    el('div', { className: 'collapsible-wrap' }, formToggle.bodyWrap),
+    el('div', { className: 'filter-bar' }, filterBar, feedback),
+    listWrap
+  );
 
   if (!ctx.db) {
-    listWrap.append(
-      el('div', { className: 'empty-state', text: 'Database lokal belum aktif. Buka aplikasi lewat `npm run tauri -- dev` untuk mengelola proyek.' })
-    );
+    listWrap.append(emptyState({
+      iconName: 'projects',
+      title: 'Database lokal belum aktif',
+      description: 'Buka aplikasi lewat `npm run tauri -- dev` untuk mengelola proyek.'
+    }));
     return;
   }
 
@@ -179,7 +169,13 @@ export async function renderProjectsView(container, ctx, params = {}) {
 
     clear(listWrap);
     if (!projects.length) {
-      listWrap.append(el('div', { className: 'empty-state', text: 'Belum ada proyek pada filter ini.' }));
+      listWrap.append(emptyState({
+        iconName: 'projects',
+        title: 'Belum ada proyek pada filter ini',
+        description: 'Buat proyek untuk mengelompokkan tugas-tugasmu.',
+        actionLabel: 'Buat Proyek',
+        onAction: () => formToggle.setOpen(true)
+      }));
       return;
     }
 
@@ -193,17 +189,12 @@ export async function renderProjectsView(container, ctx, params = {}) {
         const eGoal = el('select', { className: 'input' });
         populateSelect(eGoal, goals, 'Tanpa target', prj.goal_id || '', 'title');
         const eDeadline = el('input', { type: 'date', className: 'input', value: prj.deadline ?? '' });
-        const eStatus = el(
-          'select',
-          { className: 'input' },
-          Object.entries(STATUS_LABELS).map(([k, label]) =>
-            el('option', { value: k, text: label, selected: k === prj.status })
-          )
+        const eStatus = el('select', { className: 'input' },
+          Object.entries(STATUS_LABELS).map(([k, label]) => el('option', { value: k, text: label, selected: k === prj.status }))
         );
 
-        const editForm = el(
-          'form',
-          {
+        listWrap.append(
+          el('form', {
             className: 'item-card editing',
             onSubmit: async (e) => {
               e.preventDefault();
@@ -224,123 +215,62 @@ export async function renderProjectsView(container, ctx, params = {}) {
               }
             }
           },
-          el('div', { className: 'field-row' }, eTitle, eDomain, eGoal, eDeadline, eStatus),
-          eDesc,
-          el('div', { className: 'item-actions' },
-            el('button', { type: 'submit', className: 'btn btn-primary btn-sm', text: 'Simpan' }),
-            el('button', {
-              type: 'button',
-              className: 'btn btn-ghost btn-sm',
-              text: 'Batal',
-              onClick: async () => {
-                state.editingId = null;
-                await refreshList();
-              }
-            })
+            el('div', { className: 'field-row' }, eTitle, eDomain, eGoal, eDeadline, eStatus),
+            eDesc,
+            el('div', { className: 'item-actions' },
+              button({ label: 'Simpan', variant: 'primary', size: 'sm', type: 'submit' }),
+              button({ label: 'Batal', variant: 'ghost', size: 'sm', onClick: async () => { state.editingId = null; await refreshList(); } })
+            )
           )
         );
-        listWrap.append(editForm);
         continue;
       }
 
-      const progressPct = prj.total_tasks > 0 ? Math.round((prj.done_tasks / prj.total_tasks) * 100) : 0;
-      const statusSel = el(
-        'select',
-        {
-          className: 'input input-compact',
-          'aria-label': `Status proyek ${prj.title}`,
-          onChange: async (e) => {
-            await setProjectStatus(ctx.db, prj.id, e.target.value);
-            await refreshList();
-          }
-        },
-        Object.entries(STATUS_LABELS).map(([k, label]) =>
-          el('option', { value: k, text: label, selected: k === prj.status })
-        )
-      );
+      const statusSel = el('select', {
+        className: 'input input-compact',
+        'aria-label': `Status proyek ${prj.title}`,
+        onChange: async (e) => { await setProjectStatus(ctx.db, prj.id, e.target.value); await refreshList(); }
+      }, Object.entries(STATUS_LABELS).map(([k, label]) => el('option', { value: k, text: label, selected: k === prj.status })));
 
-      const card = el(
-        'article',
-        { className: `item-card ${prj.status === 'done' || prj.status === 'archived' ? 'is-processed' : ''}` },
+      const card = el('article', { className: `item-card ${prj.status === 'done' || prj.status === 'archived' ? 'is-processed' : ''}` },
         el('div', { className: 'item-main' },
           el('div', { className: 'item-title-row' },
             el('h3', { className: 'item-title', text: prj.title }),
-            el('span', { className: 'pill pill-ok', text: STATUS_LABELS[prj.status] || prj.status }),
-            prj.domain_name ? el('span', { className: 'pill', text: prj.domain_name }) : null,
-            prj.goal_title ? el('span', { className: 'pill', text: `Target: ${prj.goal_title}` }) : null,
-            prj.deadline ? el('span', { className: 'pill', text: `Target ${prj.deadline}` }) : null
+            badge(STATUS_LABELS[prj.status] || prj.status, prj.status === 'done' ? 'ok' : prj.status === 'active' ? 'gold' : 'neutral'),
+            domainBadge(prj.domain_name),
+            prj.goal_title ? badge(`Target: ${prj.goal_title}`) : null,
+            prj.deadline ? badge(prj.deadline) : null
           ),
           prj.description ? el('p', { className: 'item-desc', text: prj.description }) : null,
-          el('p', {
-            className: 'item-meta',
-            text: prj.total_tasks > 0
-              ? `Progres tugas: ${prj.done_tasks}/${prj.total_tasks} selesai (${progressPct}%)`
-              : 'Belum ada tugas terkait.'
-          })
+          prj.total_tasks > 0
+            ? progressBar({ value: prj.done_tasks, max: prj.total_tasks, label: `${prj.done_tasks}/${prj.total_tasks} tugas selesai` })
+            : el('p', { className: 'item-meta', text: 'Belum ada tugas terkait.' })
         ),
         el('div', { className: 'item-actions' },
-          el('button', {
-            type: 'button',
-            className: 'btn btn-primary btn-sm',
-            text: 'Lihat Tugas',
-            onClick: () => ctx.navigate('tasks', { projectId: prj.id })
-          }),
+          button({ label: 'Lihat Tugas', iconName: 'tasks', variant: 'primary', size: 'sm', onClick: () => ctx.navigate('tasks', { projectId: prj.id }) }),
           statusSel,
-          el('button', {
-            type: 'button',
-            className: 'btn btn-secondary btn-sm',
-            text: 'Ubah',
-            onClick: async () => {
-              state.editingId = prj.id;
-              state.confirmDeleteId = null;
-              await refreshList();
-            }
-          }),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-danger-ghost btn-sm',
-            text: 'Hapus',
-            onClick: async () => {
-              state.confirmDeleteId = prj.id;
-              state.editingId = null;
-              state.deleteTaskCount = await getProjectTaskCount(ctx.db, prj.id);
-              await refreshList();
-            }
-          })
+          button({ iconName: 'edit', variant: 'ghost', size: 'sm', ariaLabel: `Ubah ${prj.title}`, onClick: async () => { state.editingId = prj.id; state.confirmDeleteId = null; await refreshList(); } }),
+          button({ iconName: 'trash', variant: 'danger-ghost', size: 'sm', ariaLabel: `Hapus ${prj.title}`, onClick: async () => { state.confirmDeleteId = prj.id; state.editingId = null; state.deleteTaskCount = await getProjectTaskCount(ctx.db, prj.id); await refreshList(); } })
         )
       );
 
       if (state.confirmDeleteId === prj.id) {
         const linkedMsg = state.deleteTaskCount > 0
-          ? `${state.deleteTaskCount} tugas terkait akan tetap disimpan tanpa proyek.`
+          ? `${state.deleteTaskCount} tugas terkait tetap disimpan tanpa proyek.`
           : 'Tidak ada tugas terkait.';
-        card.append(
-          el('div', { className: 'confirm-bar' },
-            el('span', { text: `Hapus proyek "${prj.title}"? ${linkedMsg}` }),
-            el('div', { className: 'item-actions' },
-              el('button', {
-                type: 'button',
-                className: 'btn btn-danger btn-sm',
-                text: 'Ya, hapus',
-                onClick: async () => {
-                  await deleteProject(ctx.db, prj.id);
-                  state.confirmDeleteId = null;
-                  showFeedback(feedback, 'Proyek dihapus.', 'ok');
-                  await refreshList();
-                }
-              }),
-              el('button', {
-                type: 'button',
-                className: 'btn btn-ghost btn-sm',
-                text: 'Batal',
-                onClick: async () => {
-                  state.confirmDeleteId = null;
-                  await refreshList();
-                }
-              })
-            )
-          )
-        );
+        card.append(confirmBar({
+          message: `Hapus proyek "${prj.title}"? ${linkedMsg}`,
+          onConfirm: async () => {
+            await deleteProject(ctx.db, prj.id);
+            state.confirmDeleteId = null;
+            showFeedback(feedback, 'Proyek dihapus.', 'ok');
+            await refreshList();
+          },
+          onCancel: async () => {
+            state.confirmDeleteId = null;
+            await refreshList();
+          }
+        }));
       }
 
       listWrap.append(card);
@@ -348,9 +278,4 @@ export async function renderProjectsView(container, ctx, params = {}) {
   }
 
   await refreshList();
-}
-
-function showFeedback(node, text, kind) {
-  node.textContent = text;
-  node.className = `feedback ${kind === 'error' ? 'feedback-error' : 'feedback-ok'}`;
 }

@@ -14,6 +14,7 @@ import {
   listSchedules
 } from '../core/repositories/activities.js';
 import { listTasks } from '../core/repositories/tasks.js';
+import { badge, button, domainBadge, emptyState, pageHeader, sectionHeader } from '../ui/components.js';
 
 const DAY_NAMES_SHORT = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
@@ -22,22 +23,17 @@ export async function renderCalendarView(container, ctx, params = {}) {
 
   const today = getTodayIsoDate();
   const state = {
-    mode: params.mode || 'day', // day | week | month
+    mode: params.mode || 'day',
     anchorDate: params.date || today
   };
 
-  const header = el(
-    'header',
-    { className: 'page-header' },
-    el('p', { className: 'eyebrow', text: 'WAKTU & AGENDA' }),
-    el('h1', { text: 'Kalender' }),
-    el('p', {
-      className: 'muted',
-      text: 'Jadwal rencana, aktivitas aktual, dan deadline tugas ditampilkan terpisah agar perbedaan rencana dan realisasi tetap jelas.'
-    })
-  );
+  const header = pageHeader({
+    eyebrow: 'Waktu & Agenda',
+    title: 'Kalender',
+    description: 'Jadwal rencana, aktivitas aktual, dan deadline tugas dipisahkan agar realisasi tetap jujur.'
+  });
 
-  const controlsBar = el('div', { className: 'calendar-controls mt-lg' });
+  const controlsBar = el('div', { className: 'calendar-controls' });
   const modeGroup = el('div', { className: 'filter-bar', role: 'group', 'aria-label': 'Tampilan kalender' });
   const modeBtns = new Map();
 
@@ -68,36 +64,10 @@ export async function renderCalendarView(container, ctx, params = {}) {
     }
   }
 
-  const navGroup = el(
-    'div',
-    { className: 'item-actions' },
-    el('button', {
-      type: 'button',
-      className: 'btn btn-ghost btn-sm',
-      text: '‹ Sebelumnya',
-      onClick: async () => {
-        shiftAnchor(-1);
-        await renderBody();
-      }
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn-secondary btn-sm',
-      text: 'Hari ini',
-      onClick: async () => {
-        state.anchorDate = today;
-        await renderBody();
-      }
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn-ghost btn-sm',
-      text: 'Berikutnya ›',
-      onClick: async () => {
-        shiftAnchor(1);
-        await renderBody();
-      }
-    })
+  const navGroup = el('div', { className: 'item-actions' },
+    button({ iconName: 'chevronLeft', variant: 'ghost', size: 'sm', ariaLabel: 'Periode sebelumnya', onClick: async () => { shiftAnchor(-1); await renderBody(); } }),
+    button({ label: 'Hari ini', variant: 'secondary', size: 'sm', onClick: async () => { state.anchorDate = today; await renderBody(); } }),
+    button({ iconName: 'chevronRight', variant: 'ghost', size: 'sm', ariaLabel: 'Periode berikutnya', onClick: async () => { shiftAnchor(1); await renderBody(); } })
   );
 
   controlsBar.append(modeGroup, navGroup);
@@ -106,9 +76,11 @@ export async function renderCalendarView(container, ctx, params = {}) {
   updateModeButtons();
 
   if (!ctx.db) {
-    body.append(
-      el('div', { className: 'empty-state', text: 'Database lokal belum aktif. Buka aplikasi lewat `npm run tauri -- dev` untuk melihat kalender.' })
-    );
+    body.append(emptyState({
+      iconName: 'calendar',
+      title: 'Database lokal belum aktif',
+      description: 'Buka aplikasi lewat `npm run tauri -- dev` untuk melihat kalender.'
+    }));
     return;
   }
 
@@ -133,22 +105,18 @@ export async function renderCalendarView(container, ctx, params = {}) {
       listActivityLogs(ctx.db, { type: 'all' }),
       listTasks(ctx.db, { status: 'all' })
     ]);
-
-    const schedules = expandSchedulesInRange(allSchedules, startIso, endIso);
-    const logs = allLogs.filter((l) => l.log_date >= startIso && l.log_date <= endIso);
-    const tasks = allTasks.filter((t) => t.due_date && t.due_date >= startIso && t.due_date <= endIso && t.status !== 'archived');
-    return { schedules, logs, tasks };
+    return {
+      schedules: expandSchedulesInRange(allSchedules, startIso, endIso),
+      logs: allLogs.filter((l) => l.log_date >= startIso && l.log_date <= endIso),
+      tasks: allTasks.filter((t) => t.due_date && t.due_date >= startIso && t.due_date <= endIso && t.status !== 'archived')
+    };
   }
 
   async function renderBody() {
     clear(body);
-    if (state.mode === 'day') {
-      await renderDay();
-    } else if (state.mode === 'week') {
-      await renderWeek();
-    } else {
-      await renderMonth();
-    }
+    if (state.mode === 'day') await renderDay();
+    else if (state.mode === 'week') await renderWeek();
+    else await renderMonth();
   }
 
   async function renderDay() {
@@ -158,63 +126,45 @@ export async function renderCalendarView(container, ctx, params = {}) {
       el('div', { className: 'calendar-heading-row' },
         el('h2', { className: 'panel-title', text: formatLongDateId(state.anchorDate) }),
         el('div', { className: 'item-actions' },
-          el('button', {
-            type: 'button',
-            className: 'btn btn-secondary btn-sm',
-            text: 'Catatan Hari Ini',
-            onClick: () => ctx.navigate('notes', { date: state.anchorDate })
-          }),
-          el('button', {
-            type: 'button',
-            className: 'btn btn-primary btn-sm',
-            text: 'Kelola Kegiatan',
-            onClick: () => ctx.navigate('activities', { tab: 'schedules' })
-          })
+          button({ label: 'Catatan', iconName: 'notes', variant: 'secondary', size: 'sm', onClick: () => ctx.navigate('notes', { date: state.anchorDate }) }),
+          button({ label: 'Kegiatan', iconName: 'activities', variant: 'primary', size: 'sm', onClick: () => ctx.navigate('activities', { tab: 'schedules' }) })
         )
       )
     );
 
-    const grid = el('div', { className: 'day-columns mt-md' });
-
-    // Column 1: Planned schedules
-    const schCard = el('section', { className: 'panel' },
-      el('h3', { className: 'panel-title', text: `Jadwal rencana (${schedules.length})` })
-    );
-    if (!schedules.length) {
-      schCard.append(el('p', { className: 'muted small', text: 'Tidak ada jadwal rencana pada hari ini.' }));
-    } else {
+    const schCard = el('section', { className: 'panel' }, sectionHeader(`Jadwal rencana (${schedules.length})`));
+    if (!schedules.length) schCard.append(el('p', { className: 'muted small', text: 'Tidak ada jadwal rencana pada hari ini.' }));
+    else {
       for (const s of schedules) {
         schCard.append(
           el('div', { className: 'agenda-item' },
             el('div', { className: 'item-title-row' },
               el('strong', { text: s.title }),
-              s.start_time ? el('span', { className: 'pill', text: s.start_time }) : null,
-              s.is_recurring_instance ? el('span', { className: 'pill', text: s.recurrence === 'daily' ? 'Harian' : 'Mingguan' }) : null
+              s.start_time ? badge(s.start_time, 'ok') : null,
+              s.is_recurring_instance ? badge(s.recurrence === 'daily' ? 'Harian' : 'Mingguan', 'gold') : null,
+              domainBadge(s.domain_name)
             ),
-            el('p', { className: 'item-meta', text: `${s.planned_minutes !== null ? `${s.planned_minutes} mnt · ` : ''}${s.domain_name || 'Tanpa domain'}` })
+            s.planned_minutes !== null ? el('p', { className: 'item-meta', text: `Rencana ${s.planned_minutes} mnt` }) : null
           )
         );
       }
     }
 
-    // Column 2: Actual logs
-    const logCard = el('section', { className: 'panel' },
-      el('h3', { className: 'panel-title', text: `Aktivitas aktual (${logs.length})` })
-    );
-    if (!logs.length) {
-      logCard.append(el('p', { className: 'muted small', text: 'Belum ada catatan aktivitas aktual.' }));
-    } else {
+    const logCard = el('section', { className: 'panel' }, sectionHeader(`Aktivitas aktual (${logs.length})`));
+    if (!logs.length) logCard.append(el('p', { className: 'muted small', text: 'Belum ada catatan aktivitas aktual.' }));
+    else {
       for (const l of logs) {
         const range = l.actual_start && l.actual_end ? `${l.actual_start}–${l.actual_end}` : (l.actual_start || '');
         logCard.append(
           el('div', { className: 'agenda-item' },
             el('div', { className: 'item-title-row' },
               el('strong', { text: l.title }),
-              el('span', { className: `pill ${l.is_spontaneous ? '' : 'pill-ok'}`, text: l.is_spontaneous ? 'Spontan' : 'Dari jadwal' })
+              badge(l.is_spontaneous ? 'Spontan' : 'Dari jadwal', l.is_spontaneous ? 'gold' : 'ok'),
+              domainBadge(l.domain_name)
             ),
             el('p', {
               className: 'item-meta',
-              text: [range, l.actual_minutes !== null ? `${l.actual_minutes} mnt` : '', l.domain_name || ''].filter(Boolean).join(' · ') || 'Tanpa detail waktu'
+              text: [range, l.actual_minutes !== null ? `${l.actual_minutes} mnt` : ''].filter(Boolean).join(' · ') || 'Tanpa detail waktu'
             }),
             l.notes ? el('p', { className: 'item-desc', text: l.notes }) : null
           )
@@ -222,19 +172,15 @@ export async function renderCalendarView(container, ctx, params = {}) {
       }
     }
 
-    // Column 3: Task deadlines
-    const taskCard = el('section', { className: 'panel' },
-      el('h3', { className: 'panel-title', text: `Deadline tugas (${tasks.length})` })
-    );
-    if (!tasks.length) {
-      taskCard.append(el('p', { className: 'muted small', text: 'Tidak ada deadline tugas pada hari ini.' }));
-    } else {
+    const taskCard = el('section', { className: 'panel' }, sectionHeader(`Deadline tugas (${tasks.length})`));
+    if (!tasks.length) taskCard.append(el('p', { className: 'muted small', text: 'Tidak ada deadline tugas pada hari ini.' }));
+    else {
       for (const t of tasks) {
         taskCard.append(
           el('div', { className: 'agenda-item' },
             el('div', { className: 'item-title-row' },
               el('strong', { text: t.title }),
-              el('span', { className: `pill ${t.status === 'done' ? 'pill-ok' : ''}`, text: t.status === 'done' ? 'Selesai' : t.priority })
+              badge(t.status === 'done' ? 'Selesai' : t.priority, t.status === 'done' ? 'ok' : t.priority === 'high' ? 'gold' : 'neutral')
             ),
             t.project_title ? el('p', { className: 'item-meta', text: t.project_title }) : null
           )
@@ -242,17 +188,14 @@ export async function renderCalendarView(container, ctx, params = {}) {
       }
     }
 
-    grid.append(schCard, logCard, taskCard);
-    body.append(grid);
+    body.append(el('div', { className: 'day-columns mt-md' }, schCard, logCard, taskCard));
   }
 
   async function renderWeek() {
     const dates = getWeekDates(state.anchorDate);
     const { schedules, logs, tasks } = await loadRangeData(dates[0], dates[6]);
 
-    body.append(
-      el('h2', { className: 'panel-title', text: `Minggu ${dates[0]} s.d. ${dates[6]}` })
-    );
+    body.append(el('h2', { className: 'panel-title', text: `Minggu ${dates[0]} s.d. ${dates[6]}` }));
 
     const weekGrid = el('div', { className: 'week-grid mt-md' });
     dates.forEach((date, idx) => {
@@ -276,9 +219,9 @@ export async function renderCalendarView(container, ctx, params = {}) {
             el('strong', { text: String(Number(date.slice(8, 10))) })
           ),
           el('div', { className: 'day-badges' },
-            daySch.length ? el('span', { className: 'pill pill-ok', text: `${daySch.length} jadwal` }) : null,
-            dayLogs.length ? el('span', { className: 'pill', text: `${dayLogs.length} aktual` }) : null,
-            dayTasks.length ? el('span', { className: 'pill', text: `${dayTasks.length} tugas` }) : null
+            daySch.length ? badge(`${daySch.length} jadwal`, 'ok') : null,
+            dayLogs.length ? badge(`${dayLogs.length} aktual`) : null,
+            dayTasks.length ? badge(`${dayTasks.length} tugas`, 'gold') : null
           ),
           daySch.slice(0, 2).map((s) =>
             el('div', { className: 'mini-event', text: `${s.start_time ? `${s.start_time} ` : ''}${s.title}` })
@@ -296,11 +239,8 @@ export async function renderCalendarView(container, ctx, params = {}) {
     const cells = getMonthGrid(year, monthIndex);
     const { schedules, logs, tasks } = await loadRangeData(cells[0].date, cells[cells.length - 1].date);
 
-    body.append(
-      el('h2', { className: 'panel-title', text: formatMonthYearId(year, monthIndex) })
-    );
-
-    const headRow = el('div', { className: 'month-grid month-head mt-md' },
+    body.append(el('h2', { className: 'panel-title', text: formatMonthYearId(year, monthIndex) }));
+    const headRow = el('div', { className: 'month-grid mt-md' },
       DAY_NAMES_SHORT.map((d) => el('div', { className: 'month-head-cell', text: d }))
     );
 
@@ -332,11 +272,7 @@ export async function renderCalendarView(container, ctx, params = {}) {
       );
     }
 
-    body.append(
-      headRow,
-      monthGrid,
-      el('p', { className: 'muted small mt-sm', text: 'Keterangan: J = Jadwal rencana, A = Aktivitas aktual, T = Deadline tugas.' })
-    );
+    body.append(headRow, monthGrid, el('p', { className: 'muted small mt-sm', text: 'J = Jadwal rencana · A = Aktivitas aktual · T = Deadline tugas.' }));
   }
 
   await renderBody();
